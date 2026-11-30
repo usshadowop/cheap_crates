@@ -3,7 +3,7 @@
 
 	  [Scan]  status                    [x] Use bags + bank  [ ] Best fill only  [x] Scroll = BUY
 	  [Crates] [Shopping list]                                        Merchant's Favor: 123
-	  Crate             Fill with         Crate    Fill    Total  Favor  Per Favor  Actual
+	  Crate             Fill with         Crate    Fill    Total  Favor  Per Favor  Actual  Act/Favor
 	  ...rows (Buy button on each)...
 	  Favor needed: [ 200 ] [Plan]   summary of the cheapest plan
 	  [ BUY 20 Silverleaf ] [Skip] [Cancel]   current step
@@ -12,7 +12,7 @@
 local _, ns = ...
 local S = ns.S
 
-local W = 812
+local W = 880
 local ROW_H = 18
 local ROWS = 14
 local ROW_Y = -98
@@ -27,13 +27,14 @@ local COLS = {
 	{ key = "favor", x = 556, w = 44, align = "RIGHT" },
 	{ key = "per", x = 604, w = 64, align = "RIGHT" },
 	{ key = "actual", x = 672, w = 68, align = "RIGHT" },
+	{ key = "actualper", x = 744, w = 64, align = "RIGHT" },
 }
 local HEADERS = {
-	crates = { name = "Crate", fill = "Fill with (any one)", crate = "Crate", fillc = "Fill", total = "Total", favor = "Favor", per = "Per Favor", actual = "Actual" },
+	crates = { name = "Crate", fill = "Fill with (any one)", crate = "Crate", fillc = "Fill", total = "Total", favor = "Favor", per = "Per Favor", actual = "Actual", actualper = "Act/Favor" },
 	shop = { name = "Item", fill = "Buy", crate = "Owned", fillc = "", total = "Planned", favor = "Status", per = "Paid" },
 	bags = { name = "Crate", fill = "Fill materials (bags + bank)", crate = "Crates", fillc = "Bundles", total = "Can fill", favor = "Favor", per = "Missing" },
 }
-local SORTABLE = { name = "name", total = "total", favor = "favor", per = "per", actual = "actual" }
+local SORTABLE = { name = "name", total = "total", favor = "favor", per = "per", actual = "actual", actualper = "actualPer" }
 
 local function Tip(widget, text)
 	widget:SetScript("OnEnter", function(self)
@@ -190,14 +191,20 @@ for _, col in ipairs(COLS) do
 	headers[col.key] = h
 end
 
--- the Actual header explains itself (crates view only)
-headers.actual:SetScript("OnEnter", function(self)
-	if ns.db.view ~= "crates" then return end
-	GameTooltip:SetOwner(self, "ANCHOR_TOP")
-	GameTooltip:SetText("Actual cost: Total counts what you own as free. This prices what you own at its lowest auction house price instead, because using it means not selling it.\n\nOrange: using your own items gives up sales. If you would rather have that gold than the Favor, sell them instead of using them. Hover a row for the breakdown. Click to sort.", 1, 1, 1, 1, true)
-	GameTooltip:Show()
-end)
-headers.actual:SetScript("OnLeave", function() GameTooltip:Hide() end)
+-- the Actual headers explain themselves (crates view only)
+local ACTUAL_TIPS = {
+	actual = "Actual cost: Total counts what you own as free. This prices what you own at its lowest auction house price instead, because using it means not selling it.\n\nOrange: using your own items gives up sales. If you would rather have that gold than the Favor, sell them instead of using them. Hover a row for the breakdown. Click to sort.",
+	actualper = "Actual cost per Favor: the Actual column divided by the Favor the crate pays. Per Favor counts what you own as free; this counts it at its lowest auction house price, so it is the fair way to compare crates that pay different Favor.\n\nOrange: using your own items gives up sales. Click to sort.",
+}
+for key, text in pairs(ACTUAL_TIPS) do
+	headers[key]:SetScript("OnEnter", function(self)
+		if ns.db.view ~= "crates" then return end
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(text, 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	headers[key]:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
 
 -- rows ---------------------------------------------------------------------------------------
 
@@ -600,6 +607,7 @@ local function DrawRow(row, d)
 	local c = row.cols
 	for _, col in ipairs(COLS) do c[col.key]:SetText(""); c[col.key]:SetWidth(col.w) end
 	c.actual:SetTextColor(1, 1, 1)
+	c.actualper:SetTextColor(1, 1, 1)
 	row.bg:SetColorTexture(0, 0, 0, 0)
 	row.buy:Hide()
 	if d.kind == "combo" then
@@ -615,13 +623,19 @@ local function DrawRow(row, d)
 		c.total:SetText(r.total and ((r.est and "~" or "") .. ns.Coins(r.total)) or "-")
 		c.favor:SetText(tostring(r.favor) .. (r.favorEst and "|cff888888*|r" or ""))
 		c.per:SetText(r.per and ns.Coins(r.per) or "-")
-		-- Actual: what you own priced at its lowest auction house price; orange when using your
-		-- own items gives up sales
+		-- Actual (and per Favor): what you own priced at its lowest auction house price; orange
+		-- when using your own items gives up sales
 		if r.actual then
 			c.actual:SetText((r.est and "~" or "") .. ns.Coins(r.actual))
-			if r.keptTotal and r.keptTotal > 0 then c.actual:SetTextColor(1, 0.65, 0) end
+			c.actualper:SetText(ns.Coins(r.actualPer))
+			if r.keptTotal and r.keptTotal > 0 then
+				c.actual:SetTextColor(1, 0.65, 0)
+				c.actualper:SetTextColor(1, 0.65, 0)
+			end
 		else
-			c.actual:SetText(r.total and "|cff888888?|r" or "-")
+			local unknown = r.total and "|cff888888?|r" or "-"
+			c.actual:SetText(unknown)
+			c.actualper:SetText(unknown)
 		end
 		row.buy:SetShown(true)
 		row.buy:SetEnabled(r.total ~= nil)

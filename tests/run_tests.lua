@@ -609,7 +609,8 @@ local function actualCell(crateID, fillID)
 			local d = ns.rows[i].data
 			if d and d.kind == "combo" and d.combo.crate.id == crateID and d.combo.fill.item == fillID then
 				local row = ns.rows[i]
-				out = { text = row.cols.actual:GetText(), color = row.cols.actual._color, total = row.cols.total:GetText() }
+				out = { text = row.cols.actual:GetText(), color = row.cols.actual._color, total = row.cols.total:GetText(),
+					per = row.cols.per:GetText(), aper = row.cols.actualper:GetText(), aperColor = row.cols.actualper._color }
 				row:GetScript("OnEnter")(row)
 				break
 			end
@@ -673,8 +674,11 @@ W.bagCount = { [BRIAR] = 10 }
 cell = actualCell(HERBS, BRIAR)
 check(cell and cell.total == ns.Coins(4000) and cell.text == ns.Coins(4400), "table: Total shows 40s, Actual shows 44s")
 check(cell and isColor(cell.color, ORANGE[1], ORANGE[2], ORANGE[3]), "table: orange, since using your own items gives up sales")
+check(cell and cell.per == ns.Coins(800) and cell.aper == ns.Coins(880) and isColor(cell.aperColor, ORANGE[1], ORANGE[2], ORANGE[3]),
+	"table: Per Favor shows 8s, Act/Favor shows 8s 80c in orange")
 cell = actualCell(HERBS, PEACE)
 check(cell and cell.text == cell.total and isColor(cell.color, 1, 1, 1), "table: a row that owns nothing shows the same as Total, in white")
+check(cell and cell.aper == cell.per and isColor(cell.aperColor, 1, 1, 1), "table: ...and the same Act/Favor as Per Favor, in white")
 
 -- the tooltip breaks it down
 local tipLines, realTip = {}, GameTooltip
@@ -692,6 +696,11 @@ local actualHeader
 for _, f in ipairs(W.frames) do if f.key == "actual" and f._parent == CheapCratesFrame then actualHeader = f end end
 actualHeader:GetScript("OnEnter")(actualHeader)
 check(tipHas("Actual cost"), "tooltip: the Actual header explains the column")
+tipLines = {}
+local actualPerHeader
+for _, f in ipairs(W.frames) do if f.key == "actualper" and f._parent == CheapCratesFrame then actualPerHeader = f end end
+actualPerHeader:GetScript("OnEnter")(actualPerHeader)
+check(tipHas("Actual cost per Favor"), "tooltip: the Act/Favor header explains the column")
 GameTooltip = realTip
 
 -- sorting: Total puts the free row first, Actual puts the truly cheapest first
@@ -710,6 +719,20 @@ click(actualHeader)
 check(CheapCratesDB.sortDesc and ns.rows[1].data.combo.actual >= ns.rows[2].data.combo.actual, "click again: dearest first")
 CheapCratesDB.sortKey, CheapCratesDB.sortDesc = "per", false
 
+-- sorting by Act/Favor: crates that pay more Favor can rank first even when they cost more in total
+W.bagCount, W.bankCount = {}, {}
+W.slash("favor apprentice crafted 100")
+click(actualHeader)
+check(CheapCratesDB.sortKey == "actual" and ns.rows[1].data.combo.crate.id == TEXTILES, "with Fabrics paying 100 Favor: by Actual the cheapest total (Textiles, 3000) is still first")
+click(actualPerHeader)
+local bestPer = math.huge
+for _, r in ipairs(ns.Combos()) do if r.eligible and r.actualPer < bestPer then bestPer = r.actualPer end end
+check(CheapCratesDB.sortKey == "actualPer" and ns.rows[1].data.combo.crate.id == FABRICS and ns.rows[1].data.combo.actualPer == bestPer,
+	"...by Act/Favor the 100-Favor Fabrics crate is first (the cheapest per Favor)")
+check(actualPerHeader.text:GetText() == "Act/Favor ^", "the Act/Favor header shows the sort arrow")
+W.slash("favor reset")
+CheapCratesDB.sortKey, CheapCratesDB.sortDesc = "per", false
+
 -- the settings that decide what you own decide Actual too
 W.bagCount, W.bankCount = { [BRIAR] = 10 }, {}
 CheapCratesBagsCheck:SetChecked(false); click(CheapCratesBagsCheck)
@@ -725,8 +748,10 @@ W.slash("bank on")
 -- the other tabs leave the column empty
 W.bagCount, W.bankCount = { [FABRICS] = 1, [HIDE] = 2 }, {}
 CheapCratesDB.view = "bags"; ns.UpdateUI(true)
-check(ns.rows[2].data.kind == "bag" and ns.rows[2].cols.actual:GetText() == "" and actualHeader.text:GetText() == "", "Bags & bank tab: no Actual column")
+check(ns.rows[2].data.kind == "bag" and ns.rows[2].cols.actual:GetText() == "" and ns.rows[2].cols.actualper:GetText() == ""
+	and actualHeader.text:GetText() == "" and actualPerHeader.text:GetText() == "", "Bags & bank tab: no Actual columns")
 actualHeader:GetScript("OnEnter")(actualHeader)
+actualPerHeader:GetScript("OnEnter")(actualPerHeader)
 W.bagCount, W.bankCount = {}, {}
 CheapCratesDB.useBags = false
 CheapCratesDB.view = "crates"
