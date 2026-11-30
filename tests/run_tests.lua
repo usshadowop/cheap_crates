@@ -836,6 +836,26 @@ RunUntil(function() return ns.S.queue ~= nil end, 5)
 check(ns.S.queue and ns.S.queue.plan.target == 10, "/crates goal plans from chat")
 ns.CancelQueue()
 
+print("== why the Scan button can be grey")
+Listings(); Rescan()
+ns.UpdateUI(true)
+check(CheapCratesScanButton:IsEnabled(), "auction house open, no list: Scan is available")
+local tip, realTip2 = {}, GameTooltip
+GameTooltip = setmetatable({}, { __index = function(_, k) return function(_, text) if k == "SetText" then tip[#tip + 1] = text end end end })
+local function scanTip() tip = {}; CheapCratesScanButton:GetScript("OnEnter")(CheapCratesScanButton); return tip[1] or "" end
+W.fire("AUCTION_HOUSE_CLOSED")
+check(not CheapCratesScanButton:IsEnabled() and scanTip():find("auction house is not open"), "auction house closed: grey, and the tooltip says why")
+check(scanTip():find("reload") or scanTip():find("/reload"), "...and what to try if it is open")
+W.fire("AUCTION_HOUSE_SHOW")
+check(CheapCratesScanButton:IsEnabled(), "auction house open again: Scan is available")
+ns.BuyCombo(findCombo(ns.Combos(), FABRICS, HIDE))
+RunUntil(function() return ns.S.queue ~= nil end, 5)
+check(not CheapCratesScanButton:IsEnabled() and scanTip():find("shopping list is active"), "shopping list active: grey, and the tooltip says why")
+check(ns.scanText:GetText():find("Cancel it to scan"), "...and so does the status text next to it (it no longer says to press Scan)")
+ns.CancelQueue()
+check(CheapCratesScanButton:IsEnabled(), "list cancelled: Scan is available again")
+GameTooltip = realTip2
+
 print("== scan stops when the auction house closes")
 click(CheapCratesScanButton)
 W.run(0.5)

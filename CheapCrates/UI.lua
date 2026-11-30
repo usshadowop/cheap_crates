@@ -115,7 +115,9 @@ scanBtn:SetScript("OnClick", function()
 	if S.scan then ns.StopScan() else ns.StartScan(IsShiftKeyDown() and "full" or "quick") end
 end)
 Tip(scanBtn, function()
-	if not S.ahOpen then return "Open the auction house to scan." end
+	if not S.ahOpen then return "Scan is grey because the auction house is not open: prices can only be read at the auction house. (It is open but still grey? Close and reopen it: the addon learns it is open when the auction house opens, so a /reload while standing at it is missed.)" end
+	local q = S.queue
+	if q and not q.finished and not S.scan then return "Scan is grey because a shopping list is active: buying and scanning share the auction house's request limit. Finish the list or press Cancel, then scan." end
 	return "Click: quick scan, a few seconds. The lowest price of all 126 crates and materials in two requests, then exact prices for the items that decide the top 10.\n\nShift-click: full scan, every listing of every item (about a minute: the server allows ~100 requests a minute).\n\nClick again to stop."
 end)
 
@@ -123,6 +125,7 @@ local scanText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"
 scanText:SetPoint("LEFT", scanBtn, "RIGHT", 8, 0)
 scanText:SetWidth(230)
 scanText:SetJustifyH("LEFT")
+ns.scanText = scanText
 
 local function Check(name, label, x, tip, onClick)
 	local cb = CreateFrame("CheckButton", name, frame, "UICheckButtonTemplate")
@@ -716,6 +719,8 @@ local function Draw()
 	local progress = ns.ScanProgress()
 	if progress then
 		scanText:SetText("|cffffff00" .. progress .. "|r")
+	elseif S.ahOpen and q and not q.finished then
+		scanText:SetText("|cffff8800List active: Cancel it to scan|r")
 	elseif db.lastScan then
 		scanText:SetText(("Prices from %s ago"):format(Age(db.lastScan)) .. (S.ahOpen and "" or "  |cff888888(AH closed)|r"))
 	else
