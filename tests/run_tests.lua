@@ -89,11 +89,12 @@ local function RunUntil(cond, seconds)
 end
 
 print("== load")
-CheapCratesDB = { autoShow = true, useBags = true } -- saved by 0.2.0, which opened with the auction house
+CheapCratesDB = { autoShow = true, useBags = true, tolerance = 5 } -- saved by 0.2.0, which opened with the auction house
 W.fire("ADDON_LOADED", "CheapCrates")
 W.fire("PLAYER_LOGIN")
-check(CheapCratesDB and CheapCratesDB.useBags == true and CheapCratesDB.tolerance == 5 and CheapCratesDB.wheel == true, "saved variables initialised with defaults")
-check(CheapCratesDB.autoShow == false and CheapCratesDB.settingsVersion == 2, "older settings migrated: no longer opens with the auction house")
+check(CheapCratesDB and CheapCratesDB.useBags == true and CheapCratesDB.wheel == true, "saved variables initialised with defaults")
+check(CheapCratesDB.autoShow == false and CheapCratesDB.settingsVersion == 3, "older settings migrated: no longer opens with the auction house")
+check(CheapCratesDB.tolerance == nil, "the old 5% tolerance setting is dropped: any price above the estimate asks now")
 check(#ns.CRATES == 30, "30 crates in the database")
 local fills = 0
 for _, c in ipairs(ns.CRATES) do fills = fills + #c.fills end
@@ -115,25 +116,55 @@ click(CheapCratesMinimapButton)
 check(CheapCratesFrame:IsShown(), "the minimap button opens it")
 W.calls = {}
 local took = Rescan()
-check(ns.S.scan == nil and CheapCratesDB.lastScan ~= nil, "quick scan finished")
-check(countCalls("SearchForItemKeys") == 2, "key pass: two batch requests price all 126 items")
-check(DetailCalls() == 7, "then exact listings for just the 7 bundles that decide the top of the list (" .. DetailCalls() .. " reads)")
-check(took < 6, ("quick scan took %.1f s of game time"):format(took))
+check(ns.S.scan == nil and CheapCratesDB.lastScan ~= nil, "scan finished")
+check(countCalls("SearchForItemKeys") == 16, "8 samples (one every 5 s for 35 s), two key-pass requests each (" .. countCalls("SearchForItemKeys") .. ")")
+check(DetailCalls() == 0, "no listing was read: the average only needs each item's lowest price")
+check(took >= 35 and took < 40, ("the scan takes about 35 s (%.1f s of game time)"):format(took))
 check(not W.throttleViolations, "never sent while the throttle was closed")
 check(#W.violations == 0, "no restricted calls during the scan")
 local b = CheapCratesDB.book
-check(b[HERBS] and b[HERBS].est and b[HERBS].rows[1].unit == 4000, "crate priced from the key pass (its lowest price is exact for one crate)")
-check(b[SILVERLEAF] and b[SILVERLEAF].commodity and not b[SILVERLEAF].est and #b[SILVERLEAF].rows == 2 and b[SILVERLEAF].listed == 115, "Silverleaf read in full (server key adopted from the key pass)")
+check(b[HERBS] and b[HERBS].est and b[HERBS].rows[1].unit == 4000 and b[HERBS].listed == 2, "crate priced at its average lowest price (4000), 2 listed")
+check(b[SILVERLEAF] and b[SILVERLEAF].est and #b[SILVERLEAF].rows == 1 and b[SILVERLEAF].rows[1].unit == 20 and b[SILVERLEAF].listed == 115,
+	"Silverleaf: average lowest price 20c, 115 listed (server key adopted from the key pass)")
 check(ns.R[SILVERLEAF].key.itemLevel == 5, "Silverleaf searched under the server's key, not the client's item level")
-check(b[LINEN] and b[LINEN].est, "a bundle that cannot be used (stack-blocked) is not read in full")
 check(b[2449] and b[2449].listed == 0, "unlisted fill item recorded as none listed")
-check(b[JHERBS] and b[JHERBS].listed == 0, "crate the key pass did not list is recorded as none listed")
-check(lastChat("Scan done") ~= nil, "scan summary printed")
-local top = {}
-for _, r in ipairs(ns.Combos()) do if r.eligible then top[#top + 1] = r end end
-local anyEst = false
-for _, r in ipairs(top) do if r.est then anyEst = true end end
-check(not anyEst, "every usable crate + bundle priced exactly")
+check(b[JHERBS] and b[JHERBS].listed == 0, "crate nobody lists is recorded as none listed")
+check(lastChat("Scan done") ~= nil and lastChat("8 samples") ~= nil, "scan summary printed, with the number of samples")
+check(findCombo(ns.Combos(), HERBS, SILVERLEAF).est, "a bundle of 20 is an estimate, shown with ~")
+
+print("== the scan averages its samples and ignores outliers")
+Listings()
+local silverRows = { { unitPrice = 20, quantity = 15 }, { unitPrice = 30, quantity = 100 } }
+click(CheapCratesScanButton)
+check(ns.ScanProgress():find("sample 1 of 8") ~= nil and ns.ScanProgress():find("35s left") ~= nil, "progress: sample 1 of 8, 35 s left")
+W.run(7)  -- the samples at 0 s and 5 s are in
+check(ns.S.scan.pass == 2 and b[SILVERLEAF].rows[1].unit == 20, "prices appear after the first samples, and Stop would keep them")
+-- Earthroot is not listed at the first samples, then appears
+W.ah.setCommodity(2449, { { unitPrice = 60, quantity = 30 } })
+-- for the 10 s sample only: a stray 1c Silverleaf listing, and Briarthorn at 100x its price
+W.ah.setCommodity(SILVERLEAF, { { unitPrice = 1, quantity = 3 }, { unitPrice = 20, quantity = 15 }, { unitPrice = 30, quantity = 100 } })
+W.ah.setCommodity(BRIAR, { { unitPrice = 4000, quantity = 10 } })
+W.run(5)  -- the 10 s sample is in
+W.ah.setCommodity(SILVERLEAF, silverRows)
+W.ah.setCommodity(BRIAR, { { unitPrice = 40, quantity = 10 } })
+W.run(5.5) -- 17.5 s: the 15 s sample is in
+-- a real move (not an outlier): Peacebloom goes from 50c to 100c for the rest of the scan
+W.ah.setCommodity(PEACE, { { unitPrice = 100, quantity = 200 } })
+check(RunUntil(function() return ns.S.scan == nil end, 60), "scan finished")
+check(b[SILVERLEAF].rows[1].unit == 20, "a stray 1c Silverleaf listing in one sample is ignored: 20c (a plain average would be 18c)")
+check(b[BRIAR].rows[1].unit == 40, "...and so is a one-sample 100x Briarthorn price: 40c (a plain average would be 540c)")
+check(b[2449].listed == 30 and b[2449].rows[1].unit == 60, "an item that was not listed at the first samples but appears later is priced from the samples it was in")
+check(b[PEACE].rows[1].unit == 75, "a price that really moved is not an outlier: Peacebloom averages 75c (4 samples at 50c, 4 at 100c)")
+check(ns.RobustAverage({ 20, 20, 20, 1 }) == 20 and ns.RobustAverage({ 10, 30 }) == 20 and ns.RobustAverage({ 50 }) == 50 and ns.RobustAverage({}) == nil,
+	"RobustAverage: drops a far-off value, plain average of fewer than 3, nothing for nothing")
+check(ns.RobustAverage({ 100, 102, 98, 101, 99, 5000 }) < 102 and ns.RobustAverage({ 100, 102, 98, 101, 99, 5000 }) > 98, "RobustAverage: a 5000 among 100s is dropped")
+-- stopping keeps what the samples so far learned
+Listings()
+click(CheapCratesScanButton)
+W.run(7)
+click(CheapCratesScanButton)
+check(ns.S.scan == nil and b[SILVERLEAF].rows[1].unit == 20, "Stop: the scan ends and keeps the prices from the samples taken")
+Listings()
 
 print("== full scan (shift-click Scan)")
 W.calls = {}
@@ -238,7 +269,7 @@ W.press(function() CheapCrates_BuyPressed() end)
 check(countCalls("PlaceBid") == 0 and countCalls("StartCommoditiesPurchase") == 0, "no purchase")
 
 print("== price rises between the check and the press")
-Listings(); Rescan()
+Listings(); Rescan("full")
 CheapCratesDB.useBags = false
 local herbsSilverCombo = findCombo(ns.Combos(), HERBS, SILVERLEAF)
 ns.BuyCombo(herbsSilverCombo)
@@ -248,37 +279,110 @@ press(CheapCratesBuyButton) -- crate
 W.run(1)
 check(q.steps[1].status == "done" and q.steps[2].status == "ready" and q.steps[2].budget == 450, "crate bought, 20 Silverleaf ready at 450")
 W.ah.setCommodity(SILVERLEAF, { { unitPrice = 40, quantity = 100 } }) -- someone bought the cheap ones
-W.chat = {}
+W.chat = {}; W.popups = {}
 press(CheapCratesBuyButton)
 W.run(1)
-check(countCalls("CancelCommoditiesPurchase") >= 1 and q.steps[2].status == "price" and q.steps[2].got == 0, "quote of 800 is over 450 + 5%: cancelled, nothing bought")
+check(countCalls("CancelCommoditiesPurchase") >= 1 and q.steps[2].status == "price" and q.steps[2].got == 0, "quote of 800 is over the 450 estimate: cancelled, nothing bought")
 check(lastChat("Not bought") ~= nil, "told why")
+check(W.popup and W.popup.text:find("higher than the estimate") and W.popup.text:find("20 x Silverleaf")
+	and W.popup.text:find(ns.CoinsFull(800), 1, true) and W.popup.text:find(ns.CoinsFull(450), 1, true), "a pop-up shows the new price against the estimate")
+check(W.popup.text:find("%+78%%"), "...and how much more it is (+78%)")
 W.calls = {}
 W.press(function() click(CheapCratesWheelButton) end)
 W.run(1)
-check(countCalls("StartCommoditiesPurchase") == 0 and q.steps[2].status == "price", "a wheel tick does not accept a higher price")
-check(lastChat("will not accept") ~= nil, "wheel tick explains it needs a click")
-check(CheapCratesBuyButton:GetText():find("Accept") ~= nil, "button offers to accept the new price")
+check(countCalls("StartCommoditiesPurchase") == 0 and q.steps[2].status == "price", "a wheel tick does not approve a higher price")
+check(lastChat("will not approve") ~= nil, "wheel tick explains it needs a click")
+check(CheapCratesBuyButton:GetText():find("Review") ~= nil, "button reads Review <price>")
+W.cancelPopup()
+check(q.steps[2].status == "price" and q.steps[2].got == 0 and countCalls("StartCommoditiesPurchase") == 0, "Cancel: nothing bought, the step keeps waiting")
+W.popups = {}
+press(CheapCratesBuyButton)
+check(W.popup ~= nil and #W.popups == 1 and countCalls("StartCommoditiesPurchase") == 0, "clicking BUY again asks again instead of buying")
+W.acceptPopup()
+W.run(1)
+check(q.steps[2].status == "done" and q.steps[2].paid == 800 and q.finished, "Accept in the pop-up buys at the new price")
+check(W.popup == nil and #W.violations == 0, "pop-up gone, and the purchase ran inside the Accept click")
+
+print("== any increase asks, even a few copper; a lower price does not")
+Listings(); Rescan("full")
+CheapCratesDB.useBags = false
+ns.S.queue = nil
+ns.BuyCombo(findCombo(ns.Combos(), HERBS, SILVERLEAF))
+q = ns.S.queue
+W.run(1)
 press(CheapCratesBuyButton)
 W.run(1)
-check(q.steps[2].status == "done" and q.steps[2].paid == 800 and q.finished, "a click accepts the new price and buys")
+W.ah.setCommodity(SILVERLEAF, { { unitPrice = 20, quantity = 15 }, { unitPrice = 31, quantity = 100 } }) -- 455 instead of 450
+W.popups = {}
+press(CheapCratesBuyButton)
+W.run(1)
+check(q.steps[2].status == "price" and #W.popups == 1 and W.popup.text:find(ns.CoinsFull(455), 1, true) and W.popup.text:find("%+1%%"),
+	"5 copper (1%) above the estimate still asks first")
+W.acceptPopup(); W.run(1)
+check(q.steps[2].paid == 455 and q.finished, "bought at 455 after approval")
+Listings(); Rescan("full") -- fresh listings: the cheap crate is back
+CheapCratesDB.useBags = false
+ns.S.queue = nil
+ns.BuyCombo(findCombo(ns.Combos(), HERBS, SILVERLEAF))
+q = ns.S.queue
+W.run(1)
+press(CheapCratesBuyButton)
+W.run(1)
+W.ah.setCommodity(SILVERLEAF, { { unitPrice = 10, quantity = 100 } }) -- cheaper than planned
+W.popups = {}
+press(CheapCratesBuyButton)
+W.run(1)
+check(#W.popups == 0 and q.steps[2].paid == 200 and q.finished, "a lower price buys without asking (paid 200 against 450)")
+
+-- already 2% above the estimate when the step is checked (before any press)
+Listings(); Rescan("full")
+ns.S.queue = nil
+ns.BuyCombo(findCombo(ns.Combos(), FABRICS, HIDE))
+q = ns.S.queue
+W.ah.setItems(FABRICS, { { auctionID = 2001, buyout = 5100, quantity = 1 } }) -- 5100 against 5000
+W.run(1)
+check(q.steps[1].status == "price" and q.steps[1].offer.cost == 5100, "a crate 2% above the estimate when checked waits for approval")
+-- a stray Accept (no pop-up up for this step) buys nothing: put a ready step in front of it
+W.ah.setItems(FABRICS, { { auctionID = 2001, buyout = 5000, quantity = 1 } })
+W.run(2) -- past the 1.5 s a result counts as fresh, so the next check asks the auction house again
+q.steps[1].status = "pending"
+W.run(1)
+check(q.steps[1].status == "ready", "the crate is back to its estimate: ready")
+W.calls = {}; ns.S.popupStep = nil
+W.press(function() StaticPopupDialogs.CHEAPCRATES_PRICE.OnAccept() end)
+check(countCalls("PlaceBid") == 0, "an Accept with no pop-up for this step buys nothing, even with a ready step waiting")
+-- Cancel on the list closes an open pop-up
+W.ah.setItems(FABRICS, { { auctionID = 2001, buyout = 5100, quantity = 1 } })
+W.run(2)
+q.steps[1].status = "pending"
+W.run(1)
+W.popups = {}
+press(CheapCratesBuyButton)
+check(W.popup ~= nil, "pop-up open")
+click(CheapCratesCancelButton)
+check(W.popup == nil and ns.S.queue == nil, "cancelling the shopping list closes the pop-up")
 
 print("== price already higher when the step is checked")
-Listings(); Rescan()
+Listings(); Rescan("full")
 ns.BuyCombo(findCombo(ns.Combos(), FABRICS, HIDE))
 q = ns.S.queue
 W.ah.setItems(FABRICS, { { auctionID = 2005, buyout = 9000, quantity = 1 } })
 W.run(1)
 check(q.steps[1].status == "price" and q.steps[1].offer.cost == 9000, "crate now 9000 against 5000 planned: waits for approval")
-check(not CheapCratesBuyButton:GetText():find("BUY") and CheapCratesBuyButton:IsEnabled(), "button reads Accept")
+check(not CheapCratesBuyButton:GetText():find("BUY") and CheapCratesBuyButton:GetText():find("Review") and CheapCratesBuyButton:IsEnabled(), "button reads Review <price>")
+W.popups = {}
+W.press(function() CheapCrates_BuyPressed() end)
+check(W.popup and W.popup.text:find("higher than the estimate") and W.popup.text:find("Waylaid Crate") , "the BUY key asks too")
 click(CheapCratesSkipButton)
-check(q.steps[1].status == "skipped", "Skip")
+check(q.steps[1].status == "skipped" and W.popup == nil, "Skip (and the pop-up closes)")
+W.calls = {}
+W.press(function() StaticPopupDialogs.CHEAPCRATES_PRICE.OnAccept() end)
+check(countCalls("PlaceBid") == 0 and countCalls("StartCommoditiesPurchase") == 0, "a stale Accept does nothing")
 check(q.steps[2].status == "skipped" and q.steps[2].note == "no crate for it" and q.finished, "skipping the crate also drops its hides")
 check(lastChat("taken off the list") ~= nil, "told the fill materials were dropped")
 
 print("== auction gone at the press: next lot instead")
-Listings(); Rescan()
-CheapCratesDB.tolerance = 20
+Listings(); Rescan("full")
 ns.BuyCombo(findCombo(ns.Combos(), FABRICS, HIDE))
 q = ns.S.queue
 W.run(1)
@@ -288,13 +392,14 @@ W.chat = {}
 press(CheapCratesBuyButton)
 W.run(1.5)
 check(lastChat("Auction house error") ~= nil, "server error reported")
-check(q.steps[1].status == "ready" and q.steps[1].offer.lots[1].auctionID == 2002, "re-checked: auction 2002 (5500, within 20%) is ready")
+check(q.steps[1].status == "price" and q.steps[1].offer.lots[1].auctionID == 2002 and q.steps[1].offer.cost == 5500, "re-checked: the next auction 2002 is 5500, over the 5000 estimate")
 press(CheapCratesBuyButton)
+check(W.popup and W.popup.text:find(ns.CoinsFull(5500), 1, true), "BUY asks about it")
+W.acceptPopup()
 W.run(1)
 press(CheapCratesBuyButton)
 W.run(1)
 check(q.finished and q.steps[1].paid == 5500 and q.steps[2].status == "done", "bought the next auction and the hides")
-CheapCratesDB.tolerance = 5
 
 print("== Favor goal planner")
 Listings(); Rescan("full") -- the planner itself, on full listings
@@ -353,7 +458,7 @@ check(#W.violations == 0, "all inside hardware events")
 check(lastChat("Fill the crates") ~= nil, "reminds you to fill and hand in")
 
 print("== a crate sells out mid-list: its fill materials shrink")
-Listings(); Rescan()
+Listings(); Rescan("full")
 ns.S.queue = nil -- the previous list (also 25 Favor) is finished
 ns.PlanGoal(25)
 RunUntil(function() return ns.S.queue ~= nil and ns.S.queue.plan.target == 25 end, 5)
@@ -365,6 +470,8 @@ press(CheapCratesBuyButton)
 W.run(1.5)
 check(q.steps[2].status == "price" and q.steps[2].offer.short and q.steps[2].offer.qty == 1, "only 1 of 2 Fabrics crates left: asks")
 press(CheapCratesBuyButton) -- take the one that is there
+check(W.popup and W.popup.text:find("not enough listed") and W.popup.text:find("only 1 are listed"), "the pop-up says only 1 is listed")
+W.acceptPopup()
 W.run(1.5)
 check(q.steps[2].status == "done" and q.steps[2].got == 1, "took the 1 crate")
 check(q.steps[4].qty == 2 and q.steps[4].budget == 2000 and q.steps[3].qty == 20, "hides cut from 4 to 2 (one crate's worth); leather unchanged")
@@ -372,7 +479,7 @@ for _ = 1, 4 do press(CheapCratesBuyButton); W.run(1) end
 check(q.finished and q.steps[4].got == 2, "finished with 2 hides")
 
 print("== the auction house closes mid-list")
-Listings(); Rescan()
+Listings(); Rescan("full")
 ns.BuyCombo(findCombo(ns.Combos(), FABRICS, HIDE))
 q = ns.S.queue
 W.run(1)
@@ -388,7 +495,7 @@ click(CheapCratesCancelButton)
 check(ns.S.queue == nil and W.overrides.MOUSEWHEELDOWN == nil, "Cancel drops the list")
 
 print("== presses respect the shared request gate")
-Listings(); Rescan()
+Listings(); Rescan("full")
 W.run(0.5) -- let the gate open after the scan's last read
 ns.BuyCombo(findCombo(ns.Combos(), FABRICS, HIDE))
 q = ns.S.queue
@@ -411,25 +518,24 @@ press(CheapCratesBuyButton)
 W.run(1)
 check(q.finished and q.steps[2].got == 2, "the next press buys the hides")
 
-print("== quick scan with a short top list: Buy and Plan read the exact prices they need")
-ns.REFINE_TOP = 2
+print("== after the scan every bundle price is an estimate: Buy and Plan read the exact prices they need")
 Listings(); W.calls = {}; Rescan()
-check(DetailCalls() == 2, "top 2 only: 2 full reads (" .. DetailCalls() .. ")")
-check(b[SILVERLEAF].est and b[HIDE] and not b[HIDE].est, "Silverleaf left as an estimate, Cured Light Hide read")
+check(DetailCalls() == 0, "the scan read no listings (" .. DetailCalls() .. " reads)")
+check(b[SILVERLEAF].est and b[HIDE].est, "Silverleaf and Cured Light Hide are estimates")
 check(findCombo(ns.Combos(), HERBS, SILVERLEAF).est, "its row is marked ~")
 ns.UpdateUI(true)
 W.chat = {}
 ns.S.queue = nil -- the previous list is finished
 ns.BuyCombo(findCombo(ns.Combos(), HERBS, SILVERLEAF))
 check(ns.S.queue == nil and ns.S.scan and ns.S.scan.mode == "plan", "Buy first reads the estimated item")
-RunUntil(function() return ns.S.queue ~= nil end, 5)
+RunUntil(function() return ns.S.queue ~= nil end, 10)
 q = ns.S.queue
-check(q and q.steps[2].itemID == SILVERLEAF and q.steps[2].budget == 450, "then lists 20 Silverleaf at the exact 450, not the 400 floor")
+check(q and q.steps[2].itemID == SILVERLEAF and q.steps[2].budget == 450, "then lists 20 Silverleaf at the exact 450, not the 400 estimate")
 ns.CancelQueue()
 W.chat = {}
 ns.PlanGoal(40)
 check(lastChat("Reading exact prices for the plan") ~= nil, "Plan reads exact prices for what it would buy")
-RunUntil(function() return ns.S.queue ~= nil end, 15)
+RunUntil(function() return ns.S.queue ~= nil end, 30)
 q = ns.S.queue
 local stillEst = false
 for _, st in ipairs(q.steps) do
@@ -439,7 +545,6 @@ end
 check(not stillEst, "every multi-unit item in the plan was read in full")
 check(ns.PlanFavor(40, false).cost == q.plan.cost, "the list matches a plan made from the exact prices (" .. q.plan.cost .. ")")
 ns.CancelQueue()
-ns.REFINE_TOP = 10
 
 print("== Plan pressed while a scan runs waits for it")
 Listings()
@@ -448,12 +553,12 @@ W.run(0.3)
 W.chat = {}
 ns.PlanGoal(25)
 check(ns.S.queue == nil and lastChat("as soon as the scan finishes") ~= nil, "waits for the scan")
-RunUntil(function() return ns.S.queue ~= nil end, 20)
+RunUntil(function() return ns.S.queue ~= nil end, 90)
 check(ns.S.queue and ns.S.queue.plan.target == 25 and ns.S.queue.plan.cost == 18500, "then plans 25 Favor for 18500")
 ns.CancelQueue()
 
 print("== Bags & bank tab (bags only)")
-Listings(); Rescan()
+Listings(); Rescan("full")
 W.bagCount = { [HERBS] = 1, [SILVERLEAF] = 45, [BRIAR] = 10, [MAGE] = 4, [FABRICS] = 2, [LINEN] = 60, [EHERBS] = 1, [FADE] = 10 }
 local rows, sum = ns.BagFill()
 local function bagRow(id) for _, r in ipairs(rows) do if r.crate.id == id then return r end end end
@@ -507,7 +612,7 @@ check(bagsTab:GetText() == "Bags & bank" and ns.rows[1].data.text:find("No Wayla
 CheapCratesDB.view = "crates"
 
 print("== the bank counts too")
-Listings(); Rescan()
+Listings(); Rescan("full")
 CheapCratesDB.useBags = true
 W.bagCount = { [LLEATHER] = 10, [SILVERLEAF] = 45 }
 W.bankCount = { [LLEATHER] = 30, [BRIAR] = 10, [TEXTILES] = 1, [LINEN] = 100 }
@@ -595,7 +700,7 @@ CheapCratesDB.useBags = false
 CheapCratesDB.view = "crates"
 
 print("== actual cost: what using your own items gives up")
-Listings(); Rescan()
+Listings(); Rescan("full")
 CheapCratesDB.useBags = true
 CheapCratesDB.view, CheapCratesDB.bestOnly, CheapCratesDB.sortKey, CheapCratesDB.sortDesc = "crates", false, "per", false
 W.bagCount, W.bankCount = {}, {}
@@ -795,7 +900,7 @@ check(CheapCratesFrame:IsShown(), "/crates autoshow on: opens with the auction h
 W.slash("autoshow off")
 
 print("== a hidden window never buys on a scroll")
-Listings(); Rescan(); W.run(0.5)
+Listings(); Rescan("full"); W.run(0.5)
 ns.BuyCombo(findCombo(ns.Combos(), FABRICS, HIDE))
 W.run(1)
 check(W.overrides.MOUSEWHEELDOWN == "CheapCratesWheelButton", "window open: the wheel buys")
@@ -814,9 +919,9 @@ W.slash("favor artisan crafted 45")
 check(ns.FavorFor(ns.CRATE_BY_ID[248711]) == 45 and not ns.FavorIsEstimate(ns.CRATE_BY_ID[248711]), "/crates favor sets a crate's Favor")
 W.slash("favor reset")
 check(ns.FavorFor(ns.CRATE_BY_ID[248711]) == 40 and ns.FavorIsEstimate(ns.CRATE_BY_ID[248711]), "/crates favor reset")
+W.chat = {}
 W.slash("tolerance 12")
-check(CheapCratesDB.tolerance == 12, "/crates tolerance")
-W.slash("tolerance 5")
+check(CheapCratesDB.tolerance == nil and lastChat("Commands") ~= nil, "/crates tolerance no longer exists (shows the help)")
 W.chat = {}
 W.slash("top 3")
 check(lastChat("1%. Apprentice Textiles") ~= nil and lastChat("3%. ") ~= nil, "/crates top lists the cheapest crates")
@@ -837,7 +942,7 @@ check(ns.S.queue and ns.S.queue.plan.target == 10, "/crates goal plans from chat
 ns.CancelQueue()
 
 print("== why the Scan button can be grey")
-Listings(); Rescan()
+Listings(); Rescan("full")
 ns.UpdateUI(true)
 check(CheapCratesScanButton:IsEnabled(), "auction house open, no list: Scan is available")
 local tip, realTip2 = {}, GameTooltip

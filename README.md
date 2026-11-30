@@ -4,7 +4,9 @@ Finds the cheapest way to earn **Merchant's Favor** from Waylaid Crates, and buy
 
 - Knows every Waylaid Crate in the game (30 of them) and every bundle that fills each one
   (96 bundles in all).
-- **Scan** prices every crate and every fill material on the auction house in a few seconds.
+- **Scan** prices every crate and every fill material on the auction house. It takes about 35
+  seconds: it samples every item's lowest price 8 times, leaves out outlier samples and averages
+  the rest, so one odd moment on the auction house does not set a price.
 - Lists every crate + bundle combination with its total cost and **cost per Merchant's
   Favor**, since crates pay different amounts of Favor (5 to 40).
 - **Use bags + bank** tick box: crates and materials you already own, in your bags or your
@@ -24,7 +26,8 @@ Finds the cheapest way to earn **Merchant's Favor** from Waylaid Crates, and buy
   cheapest mix of crates and bundles that adds up to at least that much. The total cost is
   shown and every item goes on the shopping list.
 - Buy the list one item per **BUY** press. That can be the button, a key binding, or a
-  **scroll wheel tick**, so scrolling buys everything at the planned price.
+  **scroll wheel tick**, so scrolling buys everything at the planned price. If a price is
+  above the estimate, a pop-up asks you to approve it first.
 
 Targets the live Forever client (interface `16001`, patch 1.60.1) and its modern auction house,
 where materials sell as commodities. The auction house calls follow the Item Sniper addon,
@@ -47,10 +50,13 @@ The window opens next to the auction house when that is open. It does not open b
 the Bags & bank tab. Drag the button to move it around the minimap. Its tooltip shows your
 Merchant's Favor, how many crates your bags and bank can fill, and any shopping list in progress.
 
-1. Press **Scan**. It prices 126 items: the 30 crates plus every fill material. That takes a
-   few seconds (details under "Why the scan is quick" below). Prices marked `~` are floors:
-   the real price can only be the same or higher. Shift-click **Scan** (or `/crates scan full`)
-   for a full scan that reads every listing of every item, about a minute.
+1. Press **Scan**. It prices 126 items: the 30 crates plus every fill material. That takes about
+   35 seconds (details under "How the scan prices" below); prices appear after the first
+   sample and keep settling. Prices marked `~` are estimates: a bundle is priced as its size
+   times the average lowest price, but the real price walks up the listings, so it can be
+   higher. Shift-click **Scan** (or `/crates scan full`) for a full scan that reads every
+   listing of every item (exact prices), about a minute. Scan is grey when the auction house
+   is not open or while a shopping list is active; hover it to see which.
 2. The **Crates** tab lists every crate + bundle, cheapest per Favor first. The cheapest
    overall is green. Columns: crate price, fill price (for the whole bundle, walking up the
    listings: if the cheapest 15 Silverleaf are 20c and the rest 30c, 20 Silverleaf costs
@@ -100,22 +106,25 @@ Merchant's Favor, how many crates your bags and bank can fill, and any shopping 
    for spare bundles, or the cheapest bundle for each spare crate. A bundle bigger than one
    stack does not count, and neither does a crate above your level.
 
-### Why the scan is quick
+### How the scan prices
 
 The auction house takes up to 100 items per request (`SearchForItemKeys`), so all 126 items
 cost two requests, about a second. That answer gives each item's lowest price and how many are
-listed. It does not say how many units sit at that lowest price, though. "Silverleaf: 2c, 500
-listed" could be 1 unit at 2c and 499 at 50c, which is a very different price for a bundle of
-20. That needs one more request per item, and the server allows only about 100 requests a
-minute. Reading every item that way is what a full scan does, and why it takes a minute.
+listed. The scan repeats it every 5 seconds for 35 seconds: 8 samples, 16 requests, well
+inside the server's limit of about 100 requests a minute.
 
-The quick scan reads the full listings only where they decide the answer. It takes the
-cheapest crate + bundle per Favor that still has a `~` price, reads that one material, and
-repeats until the top 10 are all exact. A `~` price is a floor, so nothing further down can be
-cheaper than those 10. That is usually 10 to 20 requests. A crate's own price is exact straight
-away, since one crate is one listing. **Buy** and **Plan** read the exact price of anything they
-are about to buy more than one of before building the list. Each item's price is checked again
-right before its purchase anyway.
+An item's price is the average of its samples, with outliers left out. A sample counts as an
+outlier when it is further from the middle (the median) than 3 robust standard deviations
+(and at least 5% of the price). So a stray 1c listing that is there for one sample, or a price
+that spikes for one sample, is ignored, but a price that really moves and stays moved is
+averaged in. A listing that sits there for the whole 35 seconds is a real price and counts.
+Prices fill in after each sample, so Stop keeps what the samples so far learned.
+
+The lowest price is for one unit. "Silverleaf: 2c, 500 listed" could be 1 unit at 2c and 499
+at 50c, which is a very different price for a bundle of 20, so a bundle is shown with `~`. A
+full scan reads every listing instead (one request per item, about a minute). **Buy** and
+**Plan** read the exact listings of anything they are about to buy more than one of before
+building the list, and each item's price is checked again right before its purchase.
 
 ### Buying, and what protects your gold
 
@@ -123,14 +132,17 @@ right before its purchase anyway.
   or mouse click, so the addon cannot buy on its own. It checks each item's current price
   automatically, then your press buys it. For materials it confirms the server's price quote
   itself, so one press is the whole purchase.
-- **At the planned price.** Each item has a budget from the plan. If the price rose by more
-  than the tolerance (5% by default, `/crates tolerance <percent>`), nothing is bought. The
-  BUY button then reads **Accept &lt;new price&gt;**: click it to pay the new price, or press
-  **Skip**. A scroll wheel tick never accepts a higher price, so scrolling cannot overpay.
+- **At the estimate.** Each item has a budget from the plan. If the price at purchase is even a
+  copper above it, nothing is bought and a pop-up shows the new price against the estimate
+  (and how much more it is). **Accept** pays the new price; **Cancel** leaves the item waiting,
+  and BUY (button reads **Review &lt;new price&gt;**) asks again, or press **Skip**. A lower price
+  buys without asking. A scroll wheel tick never approves a higher price, so scrolling cannot
+  overpay.
 - **Crates first.** If a crate sells out before you buy it, the materials meant for it come off
   the list, so you never pay for materials with no crate to put them in.
-- **Sold out.** If someone buys the auction you were about to buy, the addon finds the next
-  one within your tolerance. If fewer units are listed than you need, it asks first.
+- **Sold out.** If someone buys the auction you were about to buy, the addon checks the next
+  one, and asks first if it costs more than the estimate. If fewer units are listed than you
+  need, it asks first too.
 - **Scroll = BUY** (on by default) works only while a shopping list is active at the auction
   house and the Cheap Crates window is open. Closing the window gives the wheel straight back.
   If you open the auction house with a list still waiting, you get a chat reminder rather than
@@ -162,7 +174,7 @@ over those curves then finds how many of each crate reach the goal for the least
 | Command | What it does |
 |---|---|
 | `/crates` | open or close the window |
-| `/crates scan` | quick scan: all 126 items, exact prices for the top 10 (a few seconds) |
+| `/crates scan` | average the lowest prices of all 126 items over 35 seconds, ignoring outliers |
 | `/crates scan full` | read every listing of every item (about a minute; also shift-click Scan) |
 | `/crates goal <favor>` | cheapest way to that much Favor, as a shopping list |
 | `/crates top [n]` | the n cheapest crates per Favor, in chat |
@@ -170,7 +182,6 @@ over those curves then finds how many of each crate reach the goal for the least
 | `/crates bags on\|off` | count crates and materials you already own (also a tick box) |
 | `/crates bank on\|off` | include your bank in what you own (default on) |
 | `/crates wheel on\|off` | scroll wheel presses BUY (also a tick box) |
-| `/crates tolerance <percent>` | how far a price may rise above the plan before BUY asks (default 5) |
 | `/crates favor <tier> <raw\|crafted> <n>` | set the Favor a crate pays (`/crates favor reset` restores the defaults) |
 | `/crates levels on\|off` | leave out crates above your level (default on) |
 | `/crates stackcheck on\|off` | leave out bundles bigger than one stack (default on) |
@@ -210,7 +221,8 @@ throttled auction house, including commodity quotes and the rule that purchases 
 press. The tests drive the addon through: scan, prices per Favor, bag counts, buying a single
 crate, price rises at the check and at the quote, a sold-out auction, the Favor planner
 (including the "one 10-Favor crate beats two 5-Favor crates" case), a crate selling out
-mid-list, the scroll wheel, the request gate, quick vs full scans, bags + bank counts,
+mid-list, the scroll wheel, the request gate, the 35-second average and outliers, full scans,
+the approval pop-up, bags + bank counts,
 the Actual and Act/Favor columns, the minimap button, and slash
 commands. Run them with Lua 5.1, the
 game's Lua version:
@@ -222,6 +234,10 @@ python3 tests/run.py
 It needs `lua5.1` on PATH or `pip install lupa`.
 
 ## Things to verify in game
+
+- The pop-up's **Accept** is a mouse click, which is what the game requires to place a
+  purchase (the BUY button works the same way), but it has not been tried in the real client.
+  If the game refuses a purchase placed from the pop-up, that needs fixing.
 
 - Bank counts come from the game's own item count (bags + bank). If they read 0 for your bank
   on a fresh login, open the bank once.

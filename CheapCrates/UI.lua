@@ -112,13 +112,13 @@ scanBtn:SetSize(76, 22)
 scanBtn:SetPoint("TOPLEFT", 10, -30)
 scanBtn:SetText("Scan")
 scanBtn:SetScript("OnClick", function()
-	if S.scan then ns.StopScan() else ns.StartScan(IsShiftKeyDown() and "full" or "quick") end
+	if S.scan then ns.StopScan() else ns.StartScan(IsShiftKeyDown() and "full" or "avg") end
 end)
 Tip(scanBtn, function()
 	if not S.ahOpen then return "Scan is grey because the auction house is not open: prices can only be read at the auction house. (It is open but still grey? Close and reopen it: the addon learns it is open when the auction house opens, so a /reload while standing at it is missed.)" end
 	local q = S.queue
 	if q and not q.finished and not S.scan then return "Scan is grey because a shopping list is active: buying and scanning share the auction house's request limit. Finish the list or press Cancel, then scan." end
-	return "Click: quick scan, a few seconds. The lowest price of all 126 crates and materials in two requests, then exact prices for the items that decide the top 10.\n\nShift-click: full scan, every listing of every item (about a minute: the server allows ~100 requests a minute).\n\nClick again to stop."
+	return "Click: scan for about 35 seconds. It reads the lowest price of all 126 crates and materials every 5 seconds, leaves out samples that are far from the others (outliers) and averages the rest, so one odd moment does not set a price. Buy and Plan read the exact listings before buying.\n\nShift-click: full scan, every listing of every item (about a minute: the server allows ~100 requests a minute).\n\nClick again to stop."
 end)
 
 local scanText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -147,7 +147,7 @@ local bestCheck = Check("CheapCratesBestCheck", "Best fill only", 472,
 	"Show only the cheapest bundle for each crate instead of every crate + bundle combination.",
 	function(on) ns.db.bestOnly = on; ns.UpdateUI(true) end)
 local wheelCheck = Check("CheapCratesWheelCheck", "Scroll = BUY", 588,
-	"While a shopping list is active at the auction house, every mouse wheel tick presses BUY (over the game world, this window, or anything that does not scroll). One tick = one purchase. The wheel never accepts a price that rose above the plan: that needs a click. The wheel goes back to normal when the list is done or the auction house closes.",
+	"While a shopping list is active at the auction house, every mouse wheel tick presses BUY (over the game world, this window, or anything that does not scroll). One tick = one purchase. The wheel never approves a price above the estimate: that needs a click on the pop-up. The wheel goes back to normal when the list is done or the auction house closes.",
 	function(on) ns.SetWheel(on) end)
 
 -- tabs ---------------------------------------------------------------------------------------
@@ -290,7 +290,7 @@ local function RowTooltip(row)
 			GameTooltip:AddLine(("You need level %d for this crate, so plans leave it out (/crates levels off to include it)."):format(c.level), 1, 0.4, 0.4, true)
 		end
 		if d.combo.est then
-			GameTooltip:AddLine("~ = at least this much: the lowest listed price times the bundle size. Some of the bundle may sit on dearer listings. Buy and Plan read the exact price first.", 0.7, 0.7, 0.7, true)
+			GameTooltip:AddLine("~ = an estimate: the scan's average lowest price times the bundle size. The real price walks up the listings, so it can be higher. Buy and Plan read the exact price first.", 0.7, 0.7, 0.7, true)
 		end
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine("Click Buy to put this crate and bundle on the shopping list.", 0.7, 0.7, 0.7, true)
@@ -444,7 +444,7 @@ buyBtn:SetSize(240, 28)
 buyBtn:SetPoint("TOPLEFT", 10, -392)
 buyBtn:SetText("BUY")
 buyBtn:SetScript("OnClick", function() ns.Press("click") end)
-Tip(buyBtn, "Buys the next item on the shopping list. One click, key press (Key Bindings > AddOns > Cheap Crates) or wheel tick per purchase. If the price rose above the plan by more than your tolerance (" .. "/crates tolerance" .. "), the first click shows the new price and the next click accepts it.")
+Tip(buyBtn, "Buys the next item on the shopping list. One click, key press (Key Bindings > AddOns > Cheap Crates) or wheel tick per purchase. If the price is even a copper above the estimate, nothing is bought: a pop-up shows the new price and asks you to Accept or Cancel.")
 
 local skipBtn = CreateFrame("Button", "CheapCratesSkipButton", frame, "UIPanelButtonTemplate")
 skipBtn:SetSize(56, 22)

@@ -36,7 +36,6 @@ ns.DEFAULTS = {
 	useBank = true,      -- ...including your bank (/crates bank off: bags only)
 	bestOnly = false,    -- crates view: only the cheapest bundle of each crate
 	wheel = true,        -- mouse wheel presses BUY while a shopping list is active at the auction house
-	tolerance = 5,       -- % a price may rise above the plan before a purchase stops and asks
 	favor = {},          -- overrides: ["Artisan:crafted"] = 40
 	respectLevel = true, -- leave out crates above your level
 	stackCheck = true,   -- leave out bundles bigger than the item's stack size

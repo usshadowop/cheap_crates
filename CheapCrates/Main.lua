@@ -175,6 +175,10 @@ function handlers.ADDON_LOADED(name)
 		db.autoShow = false -- the window no longer opens with the auction house (minimap button instead)
 		db.settingsVersion = 2
 	end
+	if (db.settingsVersion or 1) < 3 then
+		db.tolerance = nil -- any price above the estimate now asks first (the 5% tolerance is gone)
+		db.settingsVersion = 3
+	end
 	ns.db = db
 	ns.MinimapInit()
 	ns.UpdateUI(true)
@@ -208,9 +212,15 @@ end
 function handlers.AUCTION_HOUSE_CLOSED()
 	S.ahOpen = false
 	if S.scan then
-		ns.Print("Auction house closed: scan stopped (%d items priced).", S.scan.done)
+		local sc = S.scan
+		if sc.mode == "avg" then
+			ns.Print("Auction house closed: scan stopped after %d sample%s.", sc.pass, sc.pass == 1 and "" or "s")
+		else
+			ns.Print("Auction house closed: scan stopped (%d items priced).", sc.done)
+		end
 		S.scan = nil
 	end
+	ns.HidePricePopup()
 	S.pendingCommodity, S.pendingItem = nil, nil
 	local st = ns.CurrentStep()
 	if st and (st.status == "checking" or st.status == "buying" or st.status == "ready") then st.status = "pending" end
@@ -287,7 +297,7 @@ local function OnOff(v) return v == "on" or v == "1" or v == "true" or v == "yes
 local function Help()
 	ns.Print("Commands (/crates or /cheapcrates):")
 	ns.Print("  /crates  open or close the window")
-	ns.Print("  /crates scan  quick scan: every crate and material, exact prices for the top 10 (a few seconds)")
+	ns.Print("  /crates scan  average the prices of every crate and material over %d seconds, ignoring outliers", ns.AVG_WINDOW)
 	ns.Print("  /crates scan full  every listing of every item (about a minute; also shift-click Scan)")
 	ns.Print("  /crates goal <favor>  cheapest way to that much Merchant's Favor, as a shopping list")
 	ns.Print("  /crates top [n]  the n cheapest crates per Favor in chat")
@@ -296,7 +306,6 @@ local function Help()
 	ns.Print("  /crates bags on|off  count crates and materials you already own (also a tick box)")
 	ns.Print("  /crates bank on|off  include your bank in what you own (now %s)", ns.db.useBank == false and "off" or "on")
 	ns.Print("  /crates wheel on|off  mouse wheel presses BUY while a shopping list is active")
-	ns.Print("  /crates tolerance <percent>  how far a price may rise above the plan before it asks (now %d%%)", ns.db.tolerance or 5)
 	ns.Print("  /crates favor <tier> <raw|crafted> <n> | favor reset  set the Favor a crate pays")
 	ns.Print("  /crates levels on|off  leave out crates above your level (now %s)", ns.db.respectLevel and "on" or "off")
 	ns.Print("  /crates stackcheck on|off  leave out bundles bigger than one stack (now %s)", ns.db.stackCheck and "on" or "off")
@@ -338,7 +347,7 @@ SlashCmdList.CHEAPCRATES = function(msg)
 	elseif cmd == "help" or cmd == "?" then
 		Help()
 	elseif cmd == "scan" then
-		if S.scan then ns.StopScan() else ns.StartScan(rest:lower() == "full" and "full" or "quick") end
+		if S.scan then ns.StopScan() else ns.StartScan(rest:lower() == "full" and "full" or "avg") end
 	elseif cmd == "stop" then
 		ns.StopScan()
 	elseif cmd == "goal" or cmd == "plan" then
@@ -362,11 +371,6 @@ SlashCmdList.CHEAPCRATES = function(msg)
 		ns.UpdateUI(true)
 	elseif cmd == "wheel" then
 		ns.SetWheel(OnOff(rest:lower()))
-	elseif cmd == "tolerance" or cmd == "tol" then
-		local p = tonumber((rest:gsub("%%", "")))
-		if not p or p < 0 or p > 100 then ns.Print("Usage: /crates tolerance <0-100>  (now %d%%)", db.tolerance or 5); return end
-		db.tolerance = p
-		ns.Print("A price may now rise %d%% above the plan before BUY stops and asks.", p)
 	elseif cmd == "favor" then
 		local a, b, c = rest:match("^(%S+)%s*(%S*)%s*(%S*)$")
 		if a and a:lower() == "reset" then

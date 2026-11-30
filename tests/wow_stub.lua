@@ -171,7 +171,32 @@ function UnitLevel() return W.level end
 C_CurrencyInfo = { GetCurrencyInfo = function(id) if id == 3402 then return { name = "Merchant's Favor", quantity = W.favor } end end }
 UISpecialFrames = {} -- bag 0 holds a Hearthstone and Linen Cloth
 ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot, itemID = W.bags[bag] and W.bags[bag][slot] } end }
-function StaticPopup_Hide(which) W.hiddenPopups = (W.hiddenPopups or 0) + 1 end
+-- pop-ups: StaticPopup_Show records what was shown; W.acceptPopup / W.cancelPopup click its buttons
+StaticPopupDialogs = {}
+W.popups = {}   -- everything shown, oldest first
+W.popup = nil   -- the one currently up
+function StaticPopup_Show(which, text1, text2, data)
+	local d = assert(StaticPopupDialogs[which], "unknown pop-up " .. tostring(which))
+	local f = { which = which, text = d.text:format(text1 or "", text2 or ""), data = data }
+	W.popup = f
+	W.popups[#W.popups + 1] = f
+	return f
+end
+function StaticPopup_Hide(which)
+	W.hiddenPopups = (W.hiddenPopups or 0) + 1
+	if W.popup and W.popup.which == which then W.popup = nil end
+end
+function W.acceptPopup() -- a click on button1 is a hardware event
+	local p = assert(W.popup, "no pop-up is showing")
+	W.popup = nil
+	W.press(function() StaticPopupDialogs[p.which].OnAccept(p, p.data) end)
+end
+function W.cancelPopup()
+	local p = assert(W.popup, "no pop-up is showing")
+	W.popup = nil
+	local d = StaticPopupDialogs[p.which]
+	if d.OnCancel then d.OnCancel(p, p.data) end
+end
 C_Container = {
 	GetContainerNumSlots = function(bag) return W.bags[bag] and #W.bags[bag] or 0 end,
 	GetContainerItemID = function(bag, slot) return W.bags[bag] and W.bags[bag][slot] end,

@@ -13,11 +13,16 @@
 	2. Detail reads. One SendSearchQuery (or Refresh*, for a key the client already holds) per
 	   item gives every listing: unit price and quantity for commodities, auction ID and buyout
 	   for other items. The key pass cannot say how many units sit at the lowest price, so a
-	   bundle of 20 needs this read to be priced exactly. The default scan reads only the items
-	   that decide the top of the list (see "Scan driver" below); a full scan reads them all.
+	   bundle of 20 needs this read to be priced exactly. A full scan reads every item; Buy and
+	   Plan read the items they are about to buy.
 
 	Every request waits for C_AuctionHouse.IsThrottledMessageSystemReady() (about 100 requests a
 	minute), which is why reading every item one by one takes about a minute.
+
+	The default scan (mode "avg") only uses the key pass, but repeats it: one sample every
+	AVG_EVERY seconds for AVG_WINDOW seconds (8 samples in 35 s, two requests each). An item's
+	price is the average of its lowest-price samples with outliers left out (ns.RobustAverage),
+	so one odd moment on the auction house does not set the price.
 ]]
 
 local _, ns = ...
@@ -201,28 +206,62 @@ end
 -------------------------------------------------------------------------------
 -- Scan driver
 --
--- quick (default): the key pass prices all 126 items in two requests: each item's lowest
---   price and how many are listed. That alone is exact for one unit (a crate) but only a
---   floor for a bundle of 20 (some of it may sit on dearer listings), so those show as "~".
---   The refine phase then reads full listings only where it matters: it keeps taking the
---   cheapest crate + bundle per Favor that still has an estimated bundle and reads that item,
---   until the top REFINE_TOP are all exact. Every estimate is a floor, so nothing below them
---   can be cheaper. Usually 10-20 requests instead of 126.
+-- avg (default): the key pass prices all 126 items in two requests: each item's lowest price
+--   and how many are listed. It repeats every AVG_EVERY seconds for AVG_WINDOW seconds, and an
+--   item's price is the average of its samples with outliers left out. That is a price for one
+--   unit; a bundle of 20 is priced as 20 of them (some of it may really sit on dearer
+--   listings), so those show as "~". Buy and Plan read the exact listings before buying.
 -- full (shift-click Scan, /crates scan full): reads every listed item, about a minute.
 -- plan (ns.StartRefine): reads just the items a Plan or a Buy is about to use.
 -------------------------------------------------------------------------------
 
-ns.REFINE_TOP = 10
+ns.AVG_WINDOW = 35 -- seconds the default scan keeps sampling
+ns.AVG_EVERY = 5   -- seconds between samples (a sample is one key pass: two requests)
+
+local function Median(sorted)
+	local n = #sorted
+	if n == 0 then return nil end
+	if n % 2 == 1 then return sorted[(n + 1) / 2] end
+	return (sorted[n / 2] + sorted[n / 2 + 1]) / 2
+end
+
+-- Average of the values that sit near the middle. A value further from the median than 3
+-- robust standard deviations (MAD x 1.4826), and at least 5% of the median, is an outlier and
+-- is left out. With fewer than 3 values there is no middle to judge by: plain average.
+-- Returns the average and how many values it used.
+function ns.RobustAverage(values)
+	local n = #values
+	if n == 0 then return nil, 0 end
+	local sorted = {}
+	for i, v in ipairs(values) do sorted[i] = v end
+	table.sort(sorted)
+	if n < 3 then
+		local sum = 0
+		for _, v in ipairs(sorted) do sum = sum + v end
+		return sum / n, n
+	end
+	local med = Median(sorted)
+	local devs = {}
+	for i, v in ipairs(sorted) do devs[i] = math.abs(v - med) end
+	table.sort(devs)
+	local limit = math.max(3 * 1.4826 * Median(devs), 0.05 * med)
+	local sum, kept = 0, 0
+	for _, v in ipairs(sorted) do
+		if math.abs(v - med) <= limit then sum = sum + v; kept = kept + 1 end
+	end
+	return sum / kept, kept
+end
 
 local function NewScan(mode, ids)
 	return {
 		mode = mode, t = GetTime(), started = time(), phase = "keys", ids = ids or {}, bi = 1,
-		quick = {}, queue = {}, qi = 1, done = 0, refined = {}, inflight = nil,
+		quick = {}, queue = {}, qi = 1, done = 0, inflight = nil,
+		pass = 0, samples = {}, -- avg: samples taken so far; id -> { mins = {...}, last = {listed, min} }
 	}
 end
 
 function ns.StartScan(mode)
-	mode = mode or "quick"
+	mode = mode or "avg"
 	if not S.ahOpen then
 		ns.Print("Open the auction house first, then press Scan.")
 		return false
@@ -237,6 +276,8 @@ function ns.StartScan(mode)
 	S.scan = NewScan(mode, ids)
 	if mode == "full" then
 		ns.Print("Full scan: every listing of all %d items (about a minute)...", #ids)
+	elseif mode == "avg" then
+		ns.Print("Scan: averaging the prices of all %d items over %d seconds (outliers ignored)...", #ids, ns.AVG_WINDOW)
 	end
 	ns.ScanPump()
 	ns.UpdateUI(true)
@@ -284,39 +325,56 @@ local function BuildDetailQueue(sc)
 	sc.qi = 1
 end
 
-local function AfterKeyPass(sc)
-	if sc.mode == "full" or sc.keyPassFailed then
-		sc.phase = "detail"
-		BuildDetailQueue(sc)
-		return
-	end
-	-- an item the key pass did not list is not on the auction house
+local FinishScan
+
+-- avg: write every item's price from the samples so far (called after each sample, so the
+-- table fills in at once and Stop keeps what was learned)
+local function WriteAverages(sc)
 	for _, id in ipairs(sc.ids) do
-		local qk = sc.quick[id]
-		if qk and qk.listed == 0 then
-			ns.db.book[id] = { t = time(), commodity = RT(id).isCommodity, rows = {}, listed = 0 }
+		local smp = sc.samples[id]
+		local last = smp and smp.last
+		local r = ns.R[id]
+		-- never replace a full read made during this scan (a purchase check)
+		if not (r and r.freshAt and r.freshAt >= sc.t) then
+			if last and last.listed > 0 and #smp.mins > 0 then
+				local avg = ns.RobustAverage(smp.mins)
+				ns.db.book[id] = { t = time(), est = true, rows = { { unit = math.max(1, math.floor(avg + 0.5)), qty = last.listed } }, listed = last.listed }
+			elseif last then
+				-- not listed at the latest sample: not on the auction house now
+				ns.db.book[id] = { t = time(), commodity = RT(id).isCommodity, rows = {}, listed = 0 }
+			end
 		end
 	end
-	sc.phase = "refine"
 end
 
--- next item whose full listings decide the top of the list, or nil when the top is exact
-function ns.NextToRefine(skip)
-	local ok = {}
-	for _, r in ipairs(ns.Combos()) do
-		if r.eligible then ok[#ok + 1] = r end
+-- a sample (one key pass) is complete: take the next one when it is due, or finish
+local function EndSample(sc)
+	sc.pass = sc.pass + 1
+	WriteAverages(sc)
+	local lastIndex = math.floor(ns.AVG_WINDOW / ns.AVG_EVERY) -- samples are 0..lastIndex
+	if sc.pass > lastIndex or GetTime() - sc.t >= ns.AVG_WINDOW then
+		FinishScan(sc)
+	else
+		sc.phase = "wait"
 	end
-	table.sort(ok, function(a, b) return a.per < b.per end)
-	local exact = 0
-	for _, r in ipairs(ok) do
-		if r.est and not skip[r.fill.item] then return r.fill.item end
-		exact = exact + 1
-		if exact >= ns.REFINE_TOP then return nil end
-	end
-	return nil
 end
 
-local function FinishScan(sc)
+local function AfterKeyPass(sc)
+	if sc.mode == "avg" and not sc.keyPassFailed then
+		EndSample(sc)
+		return
+	end
+	if sc.mode == "avg" and sc.pass > 0 then
+		-- a later sample got no answer: keep the prices from the samples already taken
+		FinishScan(sc)
+		return
+	end
+	-- full scan (or no batch answer at all: price the items one by one)
+	sc.phase = "detail"
+	BuildDetailQueue(sc)
+end
+
+FinishScan = function(sc)
 	S.scan = nil
 	if sc.onDone then
 		sc.onDone()
@@ -329,8 +387,13 @@ local function FinishScan(sc)
 		local b = ns.db.book[c.id]
 		if b and (b.listed or 0) > 0 then listedCrates = listedCrates + 1 end
 	end
-	ns.Print("Scan done in %ds: %d items priced (%d read in full), %d of %d crates listed.",
-		math.floor(GetTime() - sc.t + 0.5), #sc.ids, sc.done, listedCrates, #ns.CRATES)
+	if sc.mode == "avg" then
+		ns.Print("Scan done in %ds: %d items priced from %d sample%s (outliers ignored), %d of %d crates listed.",
+			math.floor(GetTime() - sc.t + 0.5), #sc.ids, sc.pass, sc.pass == 1 and "" or "s", listedCrates, #ns.CRATES)
+	else
+		ns.Print("Scan done in %ds: %d items priced (%d read in full), %d of %d crates listed.",
+			math.floor(GetTime() - sc.t + 0.5), #sc.ids, sc.done, listedCrates, #ns.CRATES)
+	end
 	local combos = {}
 	for _, r in ipairs(ns.Combos()) do if r.eligible then combos[#combos + 1] = r end end
 	table.sort(combos, function(a, b) return a.per < b.per end)
@@ -385,10 +448,17 @@ function ns.OnBrowseResults()
 		local a = byItem[id]
 		if a and a.key then AdoptKey(id, a.key) end
 		sc.quick[id] = { listed = a and a.listed or 0, min = a and a.min }
-		-- lowest price x everything listed: exact for one unit, a floor for more
-		local b = ns.db.book[id]
-		if a and a.min and a.listed > 0 and (not b or (b.t or 0) < sc.started or b.est) then
-			ns.db.book[id] = { t = time(), est = true, rows = { { unit = a.min, qty = a.listed } }, listed = a.listed }
+		if sc.mode == "avg" then
+			local smp = sc.samples[id]
+			if not smp then smp = { mins = {} }; sc.samples[id] = smp end
+			smp.last = sc.quick[id]
+			if a and a.min and a.listed > 0 then smp.mins[#smp.mins + 1] = a.min end
+		else
+			-- lowest price x everything listed: exact for one unit, a floor for more
+			local b = ns.db.book[id]
+			if a and a.min and a.listed > 0 and (not b or (b.t or 0) < sc.started or b.est) then
+				ns.db.book[id] = { t = time(), est = true, rows = { { unit = a.min, qty = a.listed } }, listed = a.listed }
+			end
 		end
 	end
 	sc.bi = sc.bi + #sc.batch.ids
@@ -404,6 +474,12 @@ function ns.ScanPump()
 	if S.pendingCommodity or S.pendingItem then return end -- a purchase owns the gate
 	local now = GetTime()
 	local ah = C_AH()
+
+	if sc.phase == "wait" then
+		-- avg: the next sample is due AVG_EVERY seconds after the previous one started
+		if now - sc.t < sc.pass * ns.AVG_EVERY then return end
+		sc.phase, sc.bi, sc.batch, sc.quick = "keys", 1, nil, {}
+	end
 
 	if sc.phase == "keys" then
 		if not ah.SearchForItemKeys then
@@ -448,7 +524,7 @@ function ns.ScanPump()
 		return
 	end
 
-	-- detail / refine: one item at a time
+	-- detail: one item at a time
 	if sc.inflight then
 		if now - sc.inflight.t < DETAIL_TIMEOUT then return end
 		if sc.inflight.tries < 1 then
@@ -463,18 +539,12 @@ function ns.ScanPump()
 		sc.inflight = nil
 		if sc.phase == "detail" then sc.qi = sc.qi + 1 end
 	end
-	local id
-	if sc.phase == "refine" then
-		id = ns.NextToRefine(sc.refined)
-	else
-		id = sc.queue[sc.qi]
-	end
+	local id = sc.queue[sc.qi]
 	if not id then
 		FinishScan(sc)
 		return
 	end
 	if not ns.ThrottleReady() then return end
-	sc.refined[id] = true
 	sc.inflight = { id = id, t = now, tries = 0 }
 	ns.SendDetail(id)
 end
@@ -486,11 +556,13 @@ function ns.ScanProgress()
 	if sc.mode == "plan" then
 		return ("Reading exact prices %d/%d..."):format(sc.qi - 1, #sc.queue)
 	end
+	if sc.mode == "avg" then
+		local total = math.floor(ns.AVG_WINDOW / ns.AVG_EVERY) + 1
+		local left = math.max(0, math.ceil(ns.AVG_WINDOW - (GetTime() - sc.t)))
+		return ("Averaging prices: sample %d of %d (%ds left)..."):format(math.min(sc.pass + 1, total), total, left)
+	end
 	if sc.phase == "keys" then
 		return ("Scanning: lowest prices of %d items..."):format(#sc.ids)
-	end
-	if sc.phase == "refine" then
-		return ("Scanning: exact prices for the top %d (%d read)..."):format(ns.REFINE_TOP, sc.done)
 	end
 	return ("Full scan: %d/%d..."):format(sc.qi - 1, #sc.queue)
 end
