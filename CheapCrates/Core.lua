@@ -10,6 +10,10 @@
 	A "combo" is one crate plus one of its fill bundles. Its cost is the crate's first rung plus
 	the bundle's first N rungs; cost per Favor = cost / Favor the sealed crate pays.
 
+	Actual cost (combo.actual) is the same combo with what you own priced at the lowest auction
+	house price instead of free: a bundle in your bank costs nothing to use, but if it would sell
+	for 5 gold, using it really costs 5 gold. Units you still have to buy are priced as before.
+
 	The Favor goal planner (ns.PlanFavor) finds the cheapest mix of crates and bundles worth at
 	least the goal: a cost curve per crate (n crates filled with the n cheapest bundles across
 	its options), then a knapsack over the crates. Buying deeper into a price ladder makes that
@@ -278,6 +282,35 @@ end
 
 function Ladder:Peek(q) return self:Cost(self.pos, self.pos + q) end
 
+-- lowest listed price of one unit (what a unit of yours would sell for), nil when none is listed
+function Ladder:Floor()
+	local r = self.rows[1]
+	return r and r.unit or nil
+end
+
+-- Actual cost of q units: the units you own are priced at the lowest auction house price (the
+-- sale you give up by using them instead of selling them), the rest are bought as in Cost.
+-- Returns actual, kept (the part of actual that is sales you give up), noPrice (you own units
+-- but nothing is listed to price them at, so they count as 0); nil when it cannot be priced
+-- (not enough listed, or you own units of an item that has not been scanned).
+function Ladder:Actual(q)
+	local own = math.min(q, self.have)
+	local kept, noPrice = 0, false
+	if own > 0 then
+		local lowest = self:Floor()
+		if lowest then
+			kept = own * lowest
+		elseif self.scanned then
+			noPrice = true
+		else
+			return nil
+		end
+	end
+	local buy = self:Cost(self.have, q)
+	if not buy then return nil end
+	return kept + buy, kept, noPrice
+end
+
 -- units the auction house must supply to reach position pos
 function Ladder:ToBuy(pos)
 	return math.max(0, (pos or self.pos) - self.have)
@@ -302,16 +335,24 @@ function ns.Combos()
 		local favor = ns.FavorFor(c)
 		local cl = ns.NewLadder(c.id, db.useBags and ns.OwnedCount(c.id) or 0)
 		local cc = cl:Cost(0, 1)
+		local cAct, cKept, cNoPrice = cl:Actual(1)
 		local ownedBundles, bagBundles = ns.OwnedBundles(c)
 		local best
 		for _, o in ipairs(c.fills) do
 			local fl = ns.NewLadder(o.item, db.useBags and ns.OwnedCount(o.item) or 0)
 			local fc = fl:Cost(0, o.qty)
+			local fAct, fKept, fNoPrice = fl:Actual(o.qty)
 			local stackBad, stack = ns.StackBlocked(o)
 			local row = {
 				crate = c, fill = o, favor = favor,
 				crateCost = cc, fillCost = fc,
 				total = (cc and fc) and (cc + fc) or nil,
+				-- actual cost: what you own counts at its lowest auction house price, not free;
+				-- keptTotal = the part of it that is sales you give up by using your own items
+				actual = (cAct and fAct) and (cAct + fAct) or nil,
+				crateKept = cKept, fillKept = fKept,
+				keptTotal = (cAct and fAct) and (cKept + fKept) or nil,
+				crateNoPrice = cNoPrice, fillNoPrice = fNoPrice,
 				crateLadder = cl, fillLadder = fl,
 				crateMissing = Missing(cl, 1), fillMissing = Missing(fl, o.qty),
 				-- a key-pass price is exact for one unit (the crate) but only a floor for a bundle
@@ -322,6 +363,7 @@ function ns.Combos()
 				ownedBundles = ownedBundles, bagBundles = bagBundles,
 			}
 			row.per = (row.total and favor > 0) and (row.total / favor) or nil
+			row.actualPer = (row.actual and favor > 0) and (row.actual / favor) or nil
 			row.eligible = row.per ~= nil and not row.levelBlocked and not row.stackBlocked
 			list[#list + 1] = row
 			if row.eligible and (not best or row.total < best.total) then best = row end

@@ -70,6 +70,7 @@ local function NewRegion()
 		__index = function(t, k)
 			if k == "SetText" then return function(self, s) self._text = s end end
 			if k == "GetText" then return function(self) return self._text end end
+			if k == "SetTextColor" then return function(self, r, g, b) self._color = { r, g, b } end end
 			if k == "SetTexture" then return function(self, t) self._texture = t end end
 			if k == "GetTexture" then return function(self) return self._texture end end
 			return function() end

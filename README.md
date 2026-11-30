@@ -10,6 +10,10 @@ Finds the cheapest way to earn **Merchant's Favor** from Waylaid Crates, and buy
 - **Use bags + bank** tick box: crates and materials you already own, in your bags or your
   bank, are used first and cost nothing. A stack of Silverleaf in your bank takes the
   Silverleaf off the bill, and the shopping list tells you to take it out.
+- **Actual** column: what each crate + bundle really costs when what you own is priced at its
+  lowest auction house price instead of free. A stack of Silverleaf in your bank makes a row
+  super cheap per Favor, but if it would sell for 5 gold, using it costs you 5 gold. Actual
+  shows that lost revenue, so you can tell when to sell instead of use.
 - Every crate name on the Crates tab shows how many of it your materials in bags + bank can
   fill, e.g. **Expert Textiles (3)**.
 - **Bags & bank** tab: how many crates you can fill with what you own, how many right now from
@@ -49,9 +53,21 @@ Merchant's Favor, how many crates your bags and bank can fill, and any shopping 
 2. The **Crates** tab lists every crate + bundle, cheapest per Favor first. The cheapest
    overall is green. Columns: crate price, fill price (for the whole bundle, walking up the
    listings: if the cheapest 15 Silverleaf are 20c and the rest 30c, 20 Silverleaf costs
-   15×20c + 5×30c), total, Favor, and cost per Favor. Click a header to sort. Hover a row to see
-   every bundle for that crate, how many are listed, and how many you have in your bags and in
-   your bank.
+   15×20c + 5×30c), total, Favor, cost per Favor, and Actual. Click a header to sort. Hover a
+   row to see every bundle for that crate, how many are listed, and how many you have in your
+   bags and in your bank.
+   - **Actual** is Total with what you own priced at the lowest auction house price instead of
+     free, since using it means not selling it. If you own 20 Silverleaf and the cheapest
+     Silverleaf is 20c, they count as 400c, not 0. What you still have to buy is priced as in
+     Total (walking up the listings). It is orange when using your own items gives up sales;
+     with nothing of yours involved it matches Total. Hover the row to see what your crate and
+     materials would each sell for, the actual cost and the actual cost per Favor. If that gold
+     is worth more to you than the Favor, sell instead of using them.
+   - Actual uses the lowest listed price, before the auction house cut. An owned item nobody
+     lists counts as 0 (there is no price to give up), and `?` means you own an item that has
+     not been scanned yet. Plan, the shopping list and `/crates top` still count what you own
+     as free, as does the Total column. Actual follows the **Use bags + bank** tick box and
+     `/crates bank`: with nothing counted as owned it equals Total.
    - The number after a crate's name, like **Expert Textiles (3)**, is how many of that crate
      the fill materials in your bags and bank can fill, counting all of its bundles. Your
      crates are not part of that number, so it shows even when you still need to buy the crates.
@@ -191,7 +207,7 @@ press. The tests drive the addon through: scan, prices per Favor, bag counts, bu
 crate, price rises at the check and at the quote, a sold-out auction, the Favor planner
 (including the "one 10-Favor crate beats two 5-Favor crates" case), a crate selling out
 mid-list, the scroll wheel, the request gate, quick vs full scans, bags + bank counts,
-the minimap button, and slash
+the Actual cost column, the minimap button, and slash
 commands. Run them with Lua 5.1, the
 game's Lua version:
 

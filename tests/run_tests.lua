@@ -594,6 +594,144 @@ W.bagCount, W.bankCount = {}, {}
 CheapCratesDB.useBags = false
 CheapCratesDB.view = "crates"
 
+print("== actual cost: what using your own items gives up")
+Listings(); Rescan()
+CheapCratesDB.useBags = true
+CheapCratesDB.view, CheapCratesDB.bestOnly, CheapCratesDB.sortKey, CheapCratesDB.sortDesc = "crates", false, "per", false
+W.bagCount, W.bankCount = {}, {}
+local EARTH = 2449 -- Earthroot: nothing listed in the fixture
+-- reads one combo's Actual cell off the table (scrolling to it), with its tooltip drawn
+local function actualCell(crateID, fillID)
+	local out
+	for off = 0, 120, 7 do
+		ns.offset = off; ns.UpdateUI(true)
+		for i = 1, 14 do
+			local d = ns.rows[i].data
+			if d and d.kind == "combo" and d.combo.crate.id == crateID and d.combo.fill.item == fillID then
+				local row = ns.rows[i]
+				out = { text = row.cols.actual:GetText(), color = row.cols.actual._color, total = row.cols.total:GetText() }
+				row:GetScript("OnEnter")(row)
+				break
+			end
+		end
+		if out then break end
+	end
+	ns.offset = 0; ns.UpdateUI(true)
+	return out
+end
+local function isColor(c, r, g, b) return type(c) == "table" and c[1] == r and c[2] == g and c[3] == b end
+local ORANGE = { 1, 0.65, 0 }
+
+local differs = false
+for _, r in ipairs(ns.Combos()) do
+	if r.total and (r.actual ~= r.total or r.keptTotal ~= 0 or r.actualPer ~= r.per) then differs = true end
+end
+check(not differs, "owning nothing: Actual equals Total (and per Favor) on every priced row")
+
+W.bagCount = { [BRIAR] = 10 }
+local hb = findCombo(ns.Combos(), HERBS, BRIAR)
+check(hb.total == 4000 and hb.actual == 4400 and hb.keptTotal == 400 and hb.fillKept == 400 and hb.crateKept == 0,
+	"10 Briarthorn in bags: Total is just the crate (4000), Actual adds the 400 they would sell for")
+check(hb.per == 800 and hb.actualPer == 880, "...so it is 800 per Favor but really 880")
+local hsOther = findCombo(ns.Combos(), HERBS, SILVERLEAF)
+check(hsOther.actual == hsOther.total and hsOther.keptTotal == 0, "a bundle you own none of is unchanged")
+
+W.bagCount = { [BRIAR] = 6 }
+hb = findCombo(ns.Combos(), HERBS, BRIAR)
+check(hb.total == 4000 + 4 * 40 and hb.actual == 4400 and hb.keptTotal == 240, "6 of 10 Briarthorn: the 4 you buy cost the same, the 6 you own count at 40c each")
+
+W.bagCount = { [SILVERLEAF] = 20 }
+local hs = findCombo(ns.Combos(), HERBS, SILVERLEAF)
+check(hs.total == 4000 and hs.fillKept == 400 and hs.actual == 4400,
+	"20 Silverleaf owned: valued at the lowest price (20c each), not at what buying 20 would cost (450c)")
+
+W.bagCount, W.bankCount = { [LLEATHER] = 20 }, { [TEXTILES] = 1 }
+local tl2 = findCombo(ns.Combos(), TEXTILES, LLEATHER)
+check(tl2.total == 0 and tl2.crateKept == 1000 and tl2.fillKept == 2000 and tl2.actual == 3000 and tl2.actualPer == 600,
+	"crate in the bank + leather in bags: free to use, but actually 3000 (the crate would sell for 1000, the leather for 2000)")
+
+W.bagCount, W.bankCount = { [HERBS] = 1 }, {}
+local hc = findCombo(ns.Combos(), HERBS, BRIAR)
+check(hc.total == 400 and hc.crateKept == 4000 and hc.actual == 4400, "a crate you own is priced at the lowest crate listing (4000)")
+
+W.bagCount = { [EARTH] = 10 }
+local he = findCombo(ns.Combos(), HERBS, EARTH)
+check(he.total == 4000 and he.fillNoPrice and he.fillKept == 0 and he.actual == 4000,
+	"you own it but nothing is listed: no price to give up, counted as 0 and flagged")
+
+local savedBriar = CheapCratesDB.book[BRIAR]
+CheapCratesDB.book[BRIAR] = nil
+W.bagCount = { [BRIAR] = 10 }
+local hu = findCombo(ns.Combos(), HERBS, BRIAR)
+check(hu.total == 4000 and hu.actual == nil and hu.keptTotal == nil, "you own it but it has not been scanned: Actual cannot be known")
+local cell = actualCell(HERBS, BRIAR)
+check(cell and cell.text:find("%?"), "...and the cell says ?")
+CheapCratesDB.book[BRIAR] = savedBriar
+
+-- the table
+W.bagCount = { [BRIAR] = 10 }
+cell = actualCell(HERBS, BRIAR)
+check(cell and cell.total == ns.Coins(4000) and cell.text == ns.Coins(4400), "table: Total shows 40s, Actual shows 44s")
+check(cell and isColor(cell.color, ORANGE[1], ORANGE[2], ORANGE[3]), "table: orange, since using your own items gives up sales")
+cell = actualCell(HERBS, PEACE)
+check(cell and cell.text == cell.total and isColor(cell.color, 1, 1, 1), "table: a row that owns nothing shows the same as Total, in white")
+
+-- the tooltip breaks it down
+local tipLines, realTip = {}, GameTooltip
+local function addTip(...) local t = {}; for _, v in ipairs({ ... }) do if type(v) == "string" then t[#t + 1] = v end end; tipLines[#tipLines + 1] = table.concat(t, " | ") end
+GameTooltip = setmetatable({}, { __index = function(_, k) return function(_, ...) if k == "AddLine" or k == "AddDoubleLine" or k == "SetText" then addTip(...) end end end })
+actualCell(HERBS, BRIAR)
+local function tipHas(pat) for _, l in ipairs(tipLines) do if l:find(pat) then return true end end return false end
+check(tipHas("Using what you own gives up") and tipHas("10 Briarthorn would sell for") and tipHas("Actual cost") and tipHas("Actual per Favor"),
+	"tooltip: what your 10 Briarthorn would sell for, the actual cost and actual per Favor")
+tipLines = {}
+actualCell(HERBS, PEACE)
+check(not tipHas("Using what you own gives up"), "tooltip: nothing extra for a row that owns nothing")
+tipLines = {}
+local actualHeader
+for _, f in ipairs(W.frames) do if f.key == "actual" and f._parent == CheapCratesFrame then actualHeader = f end end
+actualHeader:GetScript("OnEnter")(actualHeader)
+check(tipHas("Actual cost"), "tooltip: the Actual header explains the column")
+GameTooltip = realTip
+
+-- sorting: Total puts the free row first, Actual puts the truly cheapest first
+W.bagCount, W.bankCount = { [FABRICS] = 1, [HIDE] = 2 }, {}
+CheapCratesDB.sortKey, CheapCratesDB.sortDesc = "total", false
+ns.UpdateUI(true)
+local freeRow = ns.rows[1].data.combo
+check(freeRow.crate.id == FABRICS and freeRow.fill.item == HIDE and freeRow.total == 0 and freeRow.actual == 7000,
+	"you own an Apprentice Fabrics crate + 2 hides: sorted by Total it is first (free)...")
+click(actualHeader)
+check(CheapCratesDB.sortKey == "actual" and not CheapCratesDB.sortDesc, "clicking the Actual header sorts by actual cost")
+local truest = ns.rows[1].data.combo
+check(truest.crate.id == TEXTILES and truest.fill.item == LLEATHER and truest.actual == 3000, "...sorted by Actual it is Apprentice Textiles + leather (3000), not the 7000 free one")
+check(actualHeader.text:GetText() == "Actual ^", "the header shows the sort arrow")
+click(actualHeader)
+check(CheapCratesDB.sortDesc and ns.rows[1].data.combo.actual >= ns.rows[2].data.combo.actual, "click again: dearest first")
+CheapCratesDB.sortKey, CheapCratesDB.sortDesc = "per", false
+
+-- the settings that decide what you own decide Actual too
+W.bagCount, W.bankCount = { [BRIAR] = 10 }, {}
+CheapCratesBagsCheck:SetChecked(false); click(CheapCratesBagsCheck)
+hb = findCombo(ns.Combos(), HERBS, BRIAR)
+check(hb.total == 4400 and hb.actual == 4400 and hb.keptTotal == 0, "tick box off: you own nothing, Actual equals Total")
+CheapCratesBagsCheck:SetChecked(true); click(CheapCratesBagsCheck)
+W.bagCount, W.bankCount = { [LLEATHER] = 20 }, { [TEXTILES] = 1 }
+W.slash("bank off")
+tl2 = findCombo(ns.Combos(), TEXTILES, LLEATHER)
+check(tl2.total == 1000 and tl2.crateKept == 0 and tl2.fillKept == 2000 and tl2.actual == 3000, "/crates bank off: the crate in the bank is not yours, so it is bought (1000)")
+W.slash("bank on")
+
+-- the other tabs leave the column empty
+W.bagCount, W.bankCount = { [FABRICS] = 1, [HIDE] = 2 }, {}
+CheapCratesDB.view = "bags"; ns.UpdateUI(true)
+check(ns.rows[2].data.kind == "bag" and ns.rows[2].cols.actual:GetText() == "" and actualHeader.text:GetText() == "", "Bags & bank tab: no Actual column")
+actualHeader:GetScript("OnEnter")(actualHeader)
+W.bagCount, W.bankCount = {}, {}
+CheapCratesDB.useBags = false
+CheapCratesDB.view = "crates"
+ns.UpdateUI(true)
+
 print("== minimap button")
 local mb = CheapCratesMinimapButton
 check(mb:IsShown() and mb:GetParent() == Minimap, "button sits on the minimap")
