@@ -90,6 +90,10 @@ Merchant's Favor, how many crates your bags and bank can fill, and any shopping 
      bundle in a single stack, so those bundles are left out of plans too. The addon reads each
      item's real stack size from the game.
    - Tick **Best fill only** to show one row per crate, with its cheapest bundle.
+   - **Skip oversize bundles** (ticked by default) leaves out bundles bigger than one stack
+     of their item, e.g. 40 Linen Cloth when Linen stacks to 20. Untick it to price, plan and
+     count those bundles; the crate's tooltip says which bundle is being skipped and how many
+     of it you own.
 3. To buy one crate and its bundle, press **Buy** on its row.
    To reach a Favor total, type it into **Favor needed** and press **Plan** (or `/crates goal 200`).
 4. The **Shopping list** tab shows the crates to fill and the items to buy: crates first,
@@ -184,7 +188,7 @@ over those curves then finds how many of each crate reach the goal for the least
 | `/crates wheel on\|off` | scroll wheel presses BUY (also a tick box) |
 | `/crates favor <tier> <raw\|crafted> <n>` | set the Favor a crate pays (`/crates favor reset` restores the defaults) |
 | `/crates levels on\|off` | leave out crates above your level (default on) |
-| `/crates stackcheck on\|off` | leave out bundles bigger than one stack (default on) |
+| `/crates stackcheck on\|off` | leave out bundles bigger than one stack (default on; same as the **Skip oversize bundles** tick box) |
 | `/crates key <KEY>` | bind the BUY key |
 | `/crates minimap on\|off` | show or hide the minimap button (`/crates minimap` toggles) |
 | `/crates autoshow on\|off` | open the window when the auction house opens (default off) |
@@ -246,6 +250,7 @@ It needs `lua5.1` on PATH or `pip install lupa`.
   items at login, but a bundle is only stack-checked once its item has loaded.
 - Some materials (Linen, Silk, Mageweave, Runecloth) have 40-unit bundles. If they stack to 20
   on Forever, those bundles show in red and stay out of plans. If the crates do accept two
-  stacks, `/crates stackcheck off` lets the planner use them.
+  stacks, untick **Skip oversize bundles** (or `/crates stackcheck off`) to use them. Items you
+  already own cost nothing to try; the planner would buy any you are missing.
 - If Item Sniper's scroll = BUY is also on, the two addons share the wheel. Turn one off while
   using the other.

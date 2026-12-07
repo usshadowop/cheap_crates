@@ -1,7 +1,7 @@
 --[[
 	Cheap Crates - the window.
 
-	  [Scan]  status                    [x] Use bags + bank  [ ] Best fill only  [x] Scroll = BUY
+	  [Scan]  status                    [x] Use bags + bank  [ ] Best fill only  [x] Scroll = BUY  [x] Skip oversize bundles
 	  [Crates] [Shopping list]                                        Merchant's Favor: 123
 	  Crate             Fill with         Crate    Fill    Total  Favor  Per Favor  Actual  Act/Favor
 	  ...rows (Buy button on each)...
@@ -149,6 +149,9 @@ local bestCheck = Check("CheapCratesBestCheck", "Best fill only", 472,
 local wheelCheck = Check("CheapCratesWheelCheck", "Scroll = BUY", 588,
 	"While a shopping list is active at the auction house, every mouse wheel tick presses BUY (over the game world, this window, or anything that does not scroll). One tick = one purchase. The wheel never approves a price above the estimate: that needs a click on the pop-up. The wheel goes back to normal when the list is done or the auction house closes.",
 	function(on) ns.SetWheel(on) end)
+local stackCheckBox = Check("CheapCratesStackCheck", "Skip oversize bundles", 696,
+	"Ticked: a bundle bigger than one stack of its item (40 Linen Cloth when Linen stacks to 20) is left out of the list, the plans and the Bags & bank counts, because a crate is reported to need the whole bundle in one stack and such a crate may be impossible to fill.\n\nUntick it to price and plan those bundles anyway. What you already own costs nothing to try; if the crate refuses it, tick this again. Same as /crates stackcheck on|off.",
+	function(on) ns.db.stackCheck = on; ns.UpdateUI(true) end)
 
 -- tabs ---------------------------------------------------------------------------------------
 
@@ -282,9 +285,15 @@ local function RowTooltip(row)
 				GameTooltip:AddDoubleLine(left, right, cr, cg, cb, 1, 1, 1)
 			end
 		end
-		if d.combo.stackBlocked then
+		-- any bundle of this crate that is too big for one stack (not only the one on this row)
+		local blockedRow
+		for _, r in ipairs(ns.lastCombos or {}) do
+			if r.crate == c and r.stackBlocked then blockedRow = blockedRow or r end
+		end
+		if blockedRow then
+			local bags, bank = ns.ItemCounts(blockedRow.fill.item)
 			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(("%s stacks to %d, fewer than the %d this bundle needs. Crates are reported to need the whole bundle in one stack, so this bundle is left out of plans (/crates stackcheck off to allow it)."):format(ns.ItemName(d.combo.fill.item), d.combo.stack or 0, d.combo.fill.qty), 1, 0.4, 0.4, true)
+			GameTooltip:AddLine(("%s stacks to %d, fewer than the %d its bundle needs%s. Crates are reported to need the whole bundle in one stack, so that bundle is left out of the list, plans and Bags & bank counts. Untick \"Skip oversize bundles\" (or /crates stackcheck off) to use it anyway."):format(ns.ItemName(blockedRow.fill.item), blockedRow.stack or 0, blockedRow.fill.qty, (bags + bank) >= blockedRow.fill.qty and (" (you own " .. (bags + bank) .. ")") or ""), 1, 0.4, 0.4, true)
 		end
 		if d.combo.levelBlocked then
 			GameTooltip:AddLine(("You need level %d for this crate, so plans leave it out (/crates levels off to include it)."):format(c.level), 1, 0.4, 0.4, true)
@@ -704,6 +713,7 @@ local function Draw()
 	bagsCheck:SetChecked(db.useBags)
 	bestCheck:SetChecked(db.bestOnly)
 	wheelCheck:SetChecked(db.wheel)
+	stackCheckBox:SetChecked(db.stackCheck ~= false)
 	cratesTab:SetEnabled(view ~= "crates")
 	shopTab:SetEnabled(view ~= "shop")
 	bagsTab:SetEnabled(view ~= "bags")

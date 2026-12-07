@@ -216,6 +216,28 @@ click(totalHeader)
 check(CheapCratesDB.sortKey == "total" and ns.rows[1].data.combo.total == 3000, "clicking the Total header sorts by total")
 CheapCratesDB.sortKey = "per"
 
+print("== skip oversize bundles tick box")
+ns.UpdateUI(true)
+check(CheapCratesStackCheck:GetChecked() == true and CheapCratesDB.stackCheck ~= false, "tick box starts ticked: oversize bundles skipped")
+W.bagCount = { [LINEN] = 161 }
+CheapCratesDB.useBags = true
+list = ns.Combos()
+check(findCombo(list, TEXTILES, LINEN).stackBlocked and not findCombo(list, TEXTILES, LINEN).eligible, "161 Linen owned, tick box ticked: the 40-Linen bundle is still left out")
+check(findCombo(list, TEXTILES, LLEATHER).bestOfCrate and not findCombo(list, TEXTILES, LINEN).bestOfCrate, "...so the crate's row shows Light Leather")
+CheapCratesStackCheck:SetChecked(false); click(CheapCratesStackCheck)
+check(CheapCratesDB.stackCheck == false, "unticking the box turns the stack check off")
+list = ns.Combos()
+local ownedLinen = findCombo(list, TEXTILES, LINEN)
+check(ownedLinen.eligible and not ownedLinen.stackBlocked and ownedLinen.fillCost == 0 and ownedLinen.bestOfCrate,
+	"unticked: the owned 40-Linen bundle is eligible, costs nothing to buy and is the crate's best fill")
+check(ownedLinen.actual and ownedLinen.fillKept > 0 and ownedLinen.keptTotal >= ownedLinen.fillKept, "...and its Actual cost still counts the Linen at its auction house price")
+check(ns.OwnedBundles(ownedLinen.crate) == 4, "...and the 161 Linen count as 4 bundles")
+W.slash("stackcheck on")
+ns.UpdateUI(true)
+check(CheapCratesDB.stackCheck == true and CheapCratesStackCheck:GetChecked() == true and findCombo(ns.Combos(), TEXTILES, LINEN).stackBlocked, "/crates stackcheck on re-ticks the box and skips it again")
+W.bagCount = {}
+CheapCratesDB.useBags = false
+
 print("== bag inventory tick box")
 W.bagCount[BRIAR] = 10
 W.bagCount[TEXTILES] = 1
