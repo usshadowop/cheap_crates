@@ -86,7 +86,7 @@ function ns.BuyMissing(row)
 	if extra > 0 then
 		local best
 		for _, r in ipairs(ns.Combos()) do
-			if r.crate == row.crate and not r.stackBlocked and r.fillCost and (not best or r.fillCost < best.fillCost) then best = r end
+			if r.crate == row.crate and r.fillCost and (not best or r.fillCost < best.fillCost) then best = r end
 		end
 		if not best then
 			ns.Print("No bundle for %s is priced: scan the auction house first.", row.crate.short)
@@ -178,6 +178,10 @@ function handlers.ADDON_LOADED(name)
 	if (db.settingsVersion or 1) < 3 then
 		db.tolerance = nil -- any price above the estimate now asks first (the 5% tolerance is gone)
 		db.settingsVersion = 3
+	end
+	if (db.settingsVersion or 1) < 4 then
+		db.stackCheck = nil -- bundles of several stacks are fine: the stack check is gone
+		db.settingsVersion = 4
 	end
 	ns.db = db
 	ns.MinimapInit()
@@ -308,7 +312,6 @@ local function Help()
 	ns.Print("  /crates wheel on|off  mouse wheel presses BUY while a shopping list is active")
 	ns.Print("  /crates favor <tier> <raw|crafted> <n> | favor reset  set the Favor a crate pays")
 	ns.Print("  /crates levels on|off  leave out crates above your level (now %s)", ns.db.respectLevel and "on" or "off")
-	ns.Print("  /crates stackcheck on|off  leave out bundles bigger than one stack (now %s)", ns.db.stackCheck and "on" or "off")
 	ns.Print("  /crates key <KEY>  bind the BUY key, e.g. /crates key F10")
 	ns.Print("  /crates minimap on|off  show or hide the minimap button")
 	ns.Print("  /crates autoshow on|off  open the window when the auction house opens (now %s)", ns.db.autoShow and "on" or "off")
@@ -396,10 +399,6 @@ SlashCmdList.CHEAPCRATES = function(msg)
 	elseif cmd == "levels" then
 		db.respectLevel = OnOff(rest:lower())
 		ns.Print("Crates above your level are %s.", db.respectLevel and "left out of plans" or "included")
-		ns.UpdateUI(true)
-	elseif cmd == "stackcheck" then
-		db.stackCheck = OnOff(rest:lower())
-		ns.Print("Bundles bigger than one stack are %s.", db.stackCheck and "left out of plans" or "allowed")
 		ns.UpdateUI(true)
 	elseif cmd == "key" then
 		local key = rest:upper()

@@ -2,8 +2,8 @@
 	Cheap Crates - crate database (World of Warcraft: Forever, patch 1.60.1)
 
 	Every Waylaid Crate, the bundles that fill it, and the Merchant's Favor a sealed crate pays.
-	A crate is filled with ANY ONE bundle from its list (the whole quantity in one stack); the
-	filled crate becomes a bind-on-pickup "Sealed ... Crate" that is handed in at the Azeroth
+	A crate is filled with ANY ONE bundle from its list (the whole quantity, in as many stacks as
+	it takes); the filled crate becomes a bind-on-pickup "Sealed ... Crate" that is handed in at the Azeroth
 	Commerce Authority (Marcy Baker, Three Corners, Redridge) or Durotar Supply and Logistics
 	(Dokimi, west of the Crossroads, the Barrens) for Merchant's Favor (currency 3402).
 
@@ -15,8 +15,6 @@
 	  * Artisan Favor (20 raw / 40 crafted is the expected value, nobody has reported it yet).
 	  * Journeyman Textiles: one guide saw the crate take 40 Medium Leather, not 20.
 	  * Journeyman Parts: "45 Gold Power Core" is how every source lists it.
-	The addon reads each fill item's stack size from the game and flags bundles that cannot fit
-	in one stack (a reported crate quirk), so those never end up in a plan by accident.
 ]]
 
 local _, ns = ...

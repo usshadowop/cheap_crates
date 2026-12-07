@@ -1,7 +1,7 @@
 --[[
 	Cheap Crates - the window.
 
-	  [Scan]  status                    [x] Use bags + bank  [ ] Best fill only  [x] Scroll = BUY  [x] Skip oversize bundles
+	  [Scan]  status                    [x] Use bags + bank  [ ] Best fill only  [x] Scroll = BUY
 	  [Crates] [Shopping list]                                        Merchant's Favor: 123
 	  Crate             Fill with         Crate    Fill    Total  Favor  Per Favor  Actual  Act/Favor
 	  ...rows (Buy button on each)...
@@ -149,10 +149,6 @@ local bestCheck = Check("CheapCratesBestCheck", "Best fill only", 472,
 local wheelCheck = Check("CheapCratesWheelCheck", "Scroll = BUY", 588,
 	"While a shopping list is active at the auction house, every mouse wheel tick presses BUY (over the game world, this window, or anything that does not scroll). One tick = one purchase. The wheel never approves a price above the estimate: that needs a click on the pop-up. The wheel goes back to normal when the list is done or the auction house closes.",
 	function(on) ns.SetWheel(on) end)
-local stackCheckBox = Check("CheapCratesStackCheck", "Skip oversize bundles", 696,
-	"Ticked: a bundle bigger than one stack of its item (40 Linen Cloth when Linen stacks to 20) is left out of the list, the plans and the Bags & bank counts, because a crate is reported to need the whole bundle in one stack and such a crate may be impossible to fill.\n\nUntick it to price and plan those bundles anyway. What you already own costs nothing to try; if the crate refuses it, tick this again. Same as /crates stackcheck on|off.",
-	function(on) ns.db.stackCheck = on; ns.UpdateUI(true) end)
-
 -- tabs ---------------------------------------------------------------------------------------
 
 local function Tab(text, view, x, width)
@@ -279,21 +275,10 @@ local function RowTooltip(row)
 				else right = "none listed" end
 				local fBags, fBank = ns.ItemCounts(r.fill.item)
 				if fBags + fBank > 0 then left = left .. "  |cffaaaaaa(" .. OwnedText(fBags, fBank) .. ")|r" end
-				if r.stackBlocked then left = left .. (" |cffff4444stacks to %d|r"):format(r.stack or 0) end
 				local cr, cg, cb = 1, 1, 1
 				if r == d.combo then cr, cg, cb = 0.3, 1, 0.3 end
 				GameTooltip:AddDoubleLine(left, right, cr, cg, cb, 1, 1, 1)
 			end
-		end
-		-- any bundle of this crate that is too big for one stack (not only the one on this row)
-		local blockedRow
-		for _, r in ipairs(ns.lastCombos or {}) do
-			if r.crate == c and r.stackBlocked then blockedRow = blockedRow or r end
-		end
-		if blockedRow then
-			local bags, bank = ns.ItemCounts(blockedRow.fill.item)
-			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(("%s stacks to %d, fewer than the %d its bundle needs%s. Crates are reported to need the whole bundle in one stack, so that bundle is left out of the list, plans and Bags & bank counts. Untick \"Skip oversize bundles\" (or /crates stackcheck off) to use it anyway."):format(ns.ItemName(blockedRow.fill.item), blockedRow.stack or 0, blockedRow.fill.qty, (bags + bank) >= blockedRow.fill.qty and (" (you own " .. (bags + bank) .. ")") or ""), 1, 0.4, 0.4, true)
 		end
 		if d.combo.levelBlocked then
 			GameTooltip:AddLine(("You need level %d for this crate, so plans leave it out (/crates levels off to include it)."):format(c.level), 1, 0.4, 0.4, true)
@@ -332,8 +317,7 @@ local function RowTooltip(row)
 		if #b.parts == 0 then GameTooltip:AddLine("none", 0.6, 0.6, 0.6) end
 		for _, p in ipairs(b.parts) do
 			local right
-			if p.blocked then right = "|cffff4444bundle is bigger than a stack|r"
-			elseif p.n > 0 then right = ("%d bundle%s"):format(p.n, p.n == 1 and "" or "s") .. ((p.have % p.fill.qty > 0) and (" + %d spare"):format(p.have % p.fill.qty) or "")
+			if p.n > 0 then right = ("%d bundle%s"):format(p.n, p.n == 1 and "" or "s") .. ((p.have % p.fill.qty > 0) and (" + %d spare"):format(p.have % p.fill.qty) or "")
 			else right = ("%d more for a bundle"):format(p.fill.qty - p.have) end
 			GameTooltip:AddDoubleLine(("%d %s (bundle of %d)  |cffaaaaaa%s|r"):format(p.have, ns.ItemName(p.fill.item), p.fill.qty, OwnedText(p.bags, p.bank)), right, 1, 1, 1, 1, 1, 1)
 		end
@@ -627,9 +611,7 @@ local function DrawRow(row, d)
 		local nameColor = r.levelBlocked and "|cff888888" or (r.cheapest and "|cff00ff00" or "|cffffffff")
 		-- (N): how many of this crate the fill materials in your bags and bank can fill
 		c.name:SetText(nameColor .. r.crate.short .. "|r" .. (r.ownedBundles > 0 and (" |cff00ff00(%d)|r"):format(r.ownedBundles) or ""))
-		local fillName = ("%d %s"):format(r.fill.qty, ns.ItemName(r.fill.item))
-		if r.stackBlocked then fillName = "|cffff4444" .. fillName .. "|r" end
-		c.fill:SetText(fillName)
+		c.fill:SetText(("%d %s"):format(r.fill.qty, ns.ItemName(r.fill.item)))
 		c.crate:SetText(CostCell(r.crateCost, r.crateLadder, 1, r.crateMissing, r.crate.id))
 		c.fillc:SetText(CostCell(r.fillCost, r.fillLadder, r.fill.qty, r.fillMissing, r.fill.item))
 		c.total:SetText(r.total and ((r.est and "~" or "") .. ns.Coins(r.total)) or "-")
@@ -667,8 +649,7 @@ local function DrawRow(row, d)
 		local parts = {}
 		for _, p in ipairs(b.parts) do
 			local name = ns.ItemName(p.fill.item)
-			if p.blocked then parts[#parts + 1] = "|cffff4444" .. name .. "|r"
-			elseif p.n > 0 then
+			if p.n > 0 then
 				local fromBank = p.n - p.nBags
 				parts[#parts + 1] = ("%dx %s"):format(p.n, name) .. (fromBank > 0 and (" |cff66ccff(%d bank)|r"):format(fromBank) or "")
 			else parts[#parts + 1] = ("|cff888888%d/%d %s|r"):format(p.have, p.fill.qty, name) end
@@ -713,7 +694,6 @@ local function Draw()
 	bagsCheck:SetChecked(db.useBags)
 	bestCheck:SetChecked(db.bestOnly)
 	wheelCheck:SetChecked(db.wheel)
-	stackCheckBox:SetChecked(db.stackCheck ~= false)
 	cratesTab:SetEnabled(view ~= "crates")
 	shopTab:SetEnabled(view ~= "shop")
 	bagsTab:SetEnabled(view ~= "bags")

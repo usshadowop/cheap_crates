@@ -37,7 +37,7 @@ for _, c in ipairs(ns.CRATES) do W.items[c.id] = { name = c.name, ilvl = 10 } en
 for id, name in pairs(ns.ITEM_NAMES) do
 	if not ns.CRATE_BY_ID[id] then W.items[id] = { name = name, commodity = true, ilvl = 5 } end
 end
-W.items[2589].stack = 20      -- Linen Cloth stacks to 20, so the 40-Linen bundle cannot be filled
+W.items[2589].stack = 20      -- Linen Cloth stacks to 20: the 40-Linen bundle is two stacks, and the crate takes it
 W.items[765].infoLevel = 1    -- Silverleaf: the client's item level differs from the key the server files it under
 
 -- crate IDs used below
@@ -57,7 +57,7 @@ local function Listings()
 	W.ah.setCommodity(HIDE, { { unitPrice = 1000, quantity = 3 }, { unitPrice = 2000, quantity = 10 } })
 	W.ah.setCommodity(BOLT, { { unitPrice = 200, quantity = 100 } })
 	W.ah.setItems(TEXTILES, { { auctionID = 3001, buyout = 1000, quantity = 1 } })
-	W.ah.setCommodity(LINEN, { { unitPrice = 10, quantity = 500 } })
+	W.ah.setCommodity(LINEN, { { unitPrice = 70, quantity = 500 } })
 	W.ah.setCommodity(LLEATHER, { { unitPrice = 100, quantity = 40 } })
 	W.ah.setCommodity(BRUISE, { { unitPrice = 30, quantity = 100 } })     -- Journeyman Herbs: no crate listed
 	W.ah.setItems(EHERBS, { { auctionID = 4001, buyout = 100, quantity = 1 } }) -- level 20 crate
@@ -93,7 +93,7 @@ CheapCratesDB = { autoShow = true, useBags = true, tolerance = 5 } -- saved by 0
 W.fire("ADDON_LOADED", "CheapCrates")
 W.fire("PLAYER_LOGIN")
 check(CheapCratesDB and CheapCratesDB.useBags == true and CheapCratesDB.wheel == true, "saved variables initialised with defaults")
-check(CheapCratesDB.autoShow == false and CheapCratesDB.settingsVersion == 3, "older settings migrated: no longer opens with the auction house")
+check(CheapCratesDB.autoShow == false and CheapCratesDB.settingsVersion == 4 and CheapCratesDB.stackCheck == nil, "older settings migrated: no longer opens with the auction house")
 check(CheapCratesDB.tolerance == nil, "the old 5% tolerance setting is dropped: any price above the estimate asks now")
 check(#ns.CRATES == 30, "30 crates in the database")
 local fills = 0
@@ -171,7 +171,7 @@ W.calls = {}
 took = Rescan("full")
 check(DetailCalls() >= 30 + 10, "reads every crate and every listed material (" .. DetailCalls() .. " reads)")
 check(not b[HERBS].est and #b[HERBS].rows == 2 and b[HERBS].rows[1].auctionID == 1001, "crate auctions read with auction IDs")
-check(not b[LINEN].est, "even unusable bundles read in full")
+check(not b[LINEN].est, "the 40-Linen bundle is read in full like any other")
 check(took > 15, ("full scan takes longer (%.1f s)"):format(took))
 
 print("== prices per Favor")
@@ -186,7 +186,8 @@ check(fabHide.total == 7000 and fabHide.per == 700 and fabHide.favor == 10, "App
 local texLeather = findCombo(list, TEXTILES, LLEATHER)
 check(texLeather.per == 600 and texLeather.cheapest, "Apprentice Textiles + 20 Light Leather is the cheapest per Favor")
 local texLinen = findCombo(list, TEXTILES, LINEN)
-check(texLinen.stackBlocked and not texLinen.eligible and texLinen.per == 280, "40 Linen Cloth flagged: stacks to 20 (priced but left out)")
+check(texLinen.eligible and texLinen.fillCost == 40 * 70 and texLinen.per == 760 and not texLinen.cheapest,
+	"40 Linen Cloth (stacks to 20) is priced and ranked like any bundle: 40 x 70c, 760 per Favor")
 local eHerbs = findCombo(list, EHERBS, FADE)
 check(eHerbs.levelBlocked and not eHerbs.eligible, "level 20 crate left out at level 15")
 local jHerbs = findCombo(list, JHERBS, BRUISE)
@@ -222,25 +223,33 @@ local titleText
 for _, f in ipairs(W.regions or {}) do if f._text and f._text:find("^Cheap Crates") then titleText = f._text end end
 check(titleText and titleText:find("v" .. W.meta.Version:gsub("%.", "%%."), 1), "window title shows the version: " .. tostring(titleText))
 
-print("== skip oversize bundles tick box")
-ns.UpdateUI(true)
-check(CheapCratesStackCheck:GetChecked() == true and CheapCratesDB.stackCheck ~= false, "tick box starts ticked: oversize bundles skipped")
+print("== a bundle of several stacks")
+do
+	local saved, fills = {}, 0
+	for id, it in pairs(W.items) do saved[id] = it.stack; if not ns.CRATE_BY_ID[id] then it.stack = 1 end end
+	for _, c in ipairs(ns.CRATES) do fills = fills + #c.fills end
+	local all, bad = ns.Combos(), 0
+	for _, r in ipairs(all) do if r.per and not r.levelBlocked and not r.eligible then bad = bad + 1 end end
+	check(#all == fills and bad == 0, "every bundle of every crate is listed and usable even if every item stacked to 1 (" .. #all .. " bundles)")
+	for id, v in pairs(saved) do W.items[id].stack = v end
+end
+check(CheapCratesStackCheck == nil and ns.StackBlocked == nil and ns.StackSize == nil, "there is no stack check any more (no tick box, no stack lookups)")
 W.bagCount = { [LINEN] = 161 }
 CheapCratesDB.useBags = true
 list = ns.Combos()
-check(findCombo(list, TEXTILES, LINEN).stackBlocked and not findCombo(list, TEXTILES, LINEN).eligible, "161 Linen owned, tick box ticked: the 40-Linen bundle is still left out")
-check(findCombo(list, TEXTILES, LLEATHER).bestOfCrate and not findCombo(list, TEXTILES, LINEN).bestOfCrate, "...so the crate's row shows Light Leather")
-CheapCratesStackCheck:SetChecked(false); click(CheapCratesStackCheck)
-check(CheapCratesDB.stackCheck == false, "unticking the box turns the stack check off")
-list = ns.Combos()
 local ownedLinen = findCombo(list, TEXTILES, LINEN)
-check(ownedLinen.eligible and not ownedLinen.stackBlocked and ownedLinen.fillCost == 0 and ownedLinen.bestOfCrate,
-	"unticked: the owned 40-Linen bundle is eligible, costs nothing to buy and is the crate's best fill")
-check(ownedLinen.actual and ownedLinen.fillKept > 0 and ownedLinen.keptTotal >= ownedLinen.fillKept, "...and its Actual cost still counts the Linen at its auction house price")
+check(ownedLinen.eligible and ownedLinen.fillCost == 0 and ownedLinen.bestOfCrate and not findCombo(list, TEXTILES, LLEATHER).bestOfCrate,
+	"161 Linen owned: the 40-Linen bundle costs nothing, is eligible and is the crate's best fill")
+check(ownedLinen.actual and ownedLinen.fillKept == 40 * 70 and ownedLinen.keptTotal >= ownedLinen.fillKept, "...and its Actual cost counts the 40 Linen at their auction house price")
 check(ns.OwnedBundles(ownedLinen.crate) == 4, "...and the 161 Linen count as 4 bundles")
-W.slash("stackcheck on")
-ns.UpdateUI(true)
-check(CheapCratesDB.stackCheck == true and CheapCratesStackCheck:GetChecked() == true and findCombo(ns.Combos(), TEXTILES, LINEN).stackBlocked, "/crates stackcheck on re-ticks the box and skips it again")
+local plan = ns.PlanUnits({ { crate = ownedLinen.crate, fill = ownedLinen.fill } }, true)
+check(plan.have[LINEN] == 161 and plan.ladders[LINEN].pos == 40, "a plan with the Linen bundle uses 40 of the 161 owned Linen")
+local noLinenBuys = true
+for _, buy in ipairs(plan.buys) do if buy.itemID == LINEN then noLinenBuys = false end end
+check(noLinenBuys, "...and buys no Linen")
+local goalPlan = ns.PlanFavor(5, true)
+check(goalPlan.groups[1] and goalPlan.groups[1].crate.id == TEXTILES and goalPlan.groups[1].fill.item == LINEN and goalPlan.cost == 1000,
+	"the planner picks the owned 40-Linen bundle for 5 Favor: just the 1s crate")
 W.bagCount = {}
 CheapCratesDB.useBags = false
 
@@ -599,10 +608,10 @@ check(mage and mage.have == 4 and mage.n == 0, "4/10 Mageroyal shown as not yet 
 local fr = bagRow(FABRICS)
 check(fr and fr.crates == 2 and fr.bundles == 0 and fr.can == 0 and fr.spareCrates == 2, "Apprentice Fabrics: 2 crates, no bundle")
 local tr = bagRow(TEXTILES)
-check(tr and tr.bundles == 0 and tr.parts[1].blocked, "60 Linen Cloth is no bundle: 40 do not fit in one stack of 20")
+check(tr and tr.bundles == 1 and tr.parts[1].n == 1, "60 Linen Cloth is one bundle of 40 (two stacks of 20) with 20 spare")
 local er = bagRow(EHERBS)
 check(er and er.levelBlocked and er.can == 0, "level 20 crate: cannot fill it at level 15")
-check(sum.can == 1 and sum.favor == 5 and sum.spareBundles == 2 and sum.spareCrates == 2, "total: 1 crate ready to fill (5 Favor)")
+check(sum.can == 1 and sum.favor == 5 and sum.spareBundles == 3 and sum.spareCrates == 2, "total: 1 crate ready to fill (5 Favor)")
 check(bagRow(JHERBS) == nil, "crates with nothing in bags are not listed")
 CheapCratesDB.view = "crates"
 ns.UpdateUI(true)
@@ -643,10 +652,10 @@ print("== the bank counts too")
 Listings(); Rescan("full")
 CheapCratesDB.useBags = true
 W.bagCount = { [LLEATHER] = 10, [SILVERLEAF] = 45 }
-W.bankCount = { [LLEATHER] = 30, [BRIAR] = 10, [TEXTILES] = 1, [LINEN] = 100 }
+W.bankCount = { [LLEATHER] = 30, [BRIAR] = 10, [TEXTILES] = 1 }
 local c2 = ns.Combos()
 local tl = findCombo(c2, TEXTILES, LLEATHER)
-check(tl.ownedBundles == 2 and tl.bagBundles == 0, "Apprentice Textiles: 40 Light Leather (10 bags + 30 bank) fill 2; Linen does not count (bigger than a stack)")
+check(tl.ownedBundles == 2 and tl.bagBundles == 0, "Apprentice Textiles: 40 Light Leather (10 bags + 30 bank) fill 2")
 check(findCombo(c2, HERBS, SILVERLEAF).ownedBundles == 3, "Apprentice Herbs: 2 bundles of Silverleaf in bags + 1 of Briarthorn in the bank = 3")
 check(findCombo(c2, FABRICS, HIDE).ownedBundles == 0, "Apprentice Fabrics: nothing owned")
 CheapCratesDB.view = "crates"; CheapCratesDB.bestOnly = false

@@ -46,7 +46,6 @@ ns.DEFAULTS = {
 	wheel = true,        -- mouse wheel presses BUY while a shopping list is active at the auction house
 	favor = {},          -- overrides: ["Artisan:crafted"] = 40
 	respectLevel = true, -- leave out crates above your level
-	stackCheck = true,   -- leave out bundles bigger than the item's stack size
 	sortKey = "per",
 	sortDesc = false,
 	goal = nil,
@@ -149,13 +148,6 @@ function ns.ItemName(id)
 	return ns.ITEM_NAMES[id] or ("item " .. tostring(id))
 end
 
--- max stack size from the live client, or nil while the item is not cached
-function ns.StackSize(id)
-	local _, _, _, _, _, _, _, stack = ItemInfo(id)
-	if type(stack) == "number" and not IsSecret(stack) and stack > 0 then return stack end
-	return nil
-end
-
 -- units of an item in your bags (bank not included)
 local function Count(id, withBank)
 	local n
@@ -186,15 +178,13 @@ function ns.OwnedCount(id)
 end
 
 -- how many crates of this kind the fill materials in your bags and bank can fill (any of its
--- bundles; a bundle bigger than one stack does not count)
+-- bundles; a bundle may be several stacks, the crate takes the whole quantity)
 function ns.OwnedBundles(crate)
 	local total, fromBags = 0, 0
 	for _, o in ipairs(crate.fills) do
-		if not ns.StackBlocked(o) then
-			local bags, bank = ns.ItemCounts(o.item)
-			total = total + math.floor((bags + bank) / o.qty)
-			fromBags = fromBags + math.floor(bags / o.qty)
-		end
+		local bags, bank = ns.ItemCounts(o.item)
+		total = total + math.floor((bags + bank) / o.qty)
+		fromBags = fromBags + math.floor(bags / o.qty)
 	end
 	return total, fromBags
 end
@@ -229,12 +219,6 @@ end
 
 function ns.LevelBlocked(crate)
 	return ns.db.respectLevel and ns.PlayerLevel() < (crate.level or 0)
-end
-
-function ns.StackBlocked(fill)
-	if not ns.db.stackCheck then return false end
-	local stack = ns.StackSize(fill.item)
-	return stack ~= nil and stack < fill.qty, stack
 end
 
 -------------------------------------------------------------------------------
@@ -349,7 +333,6 @@ function ns.Combos()
 			local fl = ns.NewLadder(o.item, db.useBags and ns.OwnedCount(o.item) or 0)
 			local fc = fl:Cost(0, o.qty)
 			local fAct, fKept, fNoPrice = fl:Actual(o.qty)
-			local stackBad, stack = ns.StackBlocked(o)
 			local row = {
 				crate = c, fill = o, favor = favor,
 				crateCost = cc, fillCost = fc,
@@ -365,13 +348,12 @@ function ns.Combos()
 				-- a key-pass price is exact for one unit (the crate) but only a floor for a bundle
 				est = fl.est and (o.qty - fl.have) > 1,
 				levelBlocked = ns.LevelBlocked(c),
-				stackBlocked = stackBad, stack = stack,
 				favorEst = ns.FavorIsEstimate(c),
 				ownedBundles = ownedBundles, bagBundles = bagBundles,
 			}
 			row.per = (row.total and favor > 0) and (row.total / favor) or nil
 			row.actualPer = (row.actual and favor > 0) and (row.actual / favor) or nil
-			row.eligible = row.per ~= nil and not row.levelBlocked and not row.stackBlocked
+			row.eligible = row.per ~= nil and not row.levelBlocked
 			list[#list + 1] = row
 			if row.eligible and (not best or row.total < best.total) then best = row end
 		end
@@ -405,7 +387,7 @@ end
 -- bags alone can fill.
 -- rows: one per crate you hold a crate or any fill material for
 --   { crate, crates, cratesBank, bundles, bundlesBank, can, canNow, favor,
---     parts = { {fill, have, bags, bank, n, nBags, blocked} }, spareCrates, spareBundles }
+--     parts = { {fill, have, bags, bank, n, nBags} }, spareCrates, spareBundles }
 -- sum: { can, canNow, favor, spareCrates, spareBundles }
 function ns.BagFill()
 	local rows = {}
@@ -418,13 +400,11 @@ function ns.BagFill()
 			local bags, bank = ns.ItemCounts(o.item)
 			local have = bags + bank
 			if have > 0 then
-				-- a bundle bigger than one stack cannot go in (reported crate quirk)
-				local blocked = ns.StackBlocked(o)
-				local n = blocked and 0 or math.floor(have / o.qty)
-				local nBags = blocked and 0 or math.floor(bags / o.qty)
+				local n = math.floor(have / o.qty)
+				local nBags = math.floor(bags / o.qty)
 				bundles = bundles + n
 				bundlesBags = bundlesBags + nBags
-				parts[#parts + 1] = { fill = o, have = have, bags = bags, bank = bank, n = n, nBags = nBags, blocked = blocked }
+				parts[#parts + 1] = { fill = o, have = have, bags = bags, bank = bank, n = n, nBags = nBags }
 			end
 		end
 		if crates > 0 or #parts > 0 then
@@ -464,9 +444,7 @@ local function Candidates()
 		local favor = ns.FavorFor(c)
 		if favor > 0 and not ns.LevelBlocked(c) then
 			for _, o in ipairs(c.fills) do
-				if not ns.StackBlocked(o) then
-					out[#out + 1] = { crate = c, fill = o, favor = favor }
-				end
+				out[#out + 1] = { crate = c, fill = o, favor = favor }
 			end
 		end
 	end
