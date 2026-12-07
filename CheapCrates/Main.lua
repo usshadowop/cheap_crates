@@ -66,12 +66,14 @@ local function BuyUnits(list, title, useBags, exact)
 	end
 	ns.StartQueue(plan, title)
 	PrintFromBank(plan)
+	ns.PrintCrafts(plan)
 	ns.offset = 0
 end
 
 function ns.BuyCombo(combo)
-	BuyUnits({ { crate = combo.crate, fill = combo.fill } },
-		("%s + %d %s"):format(combo.crate.short, combo.fill.qty, ns.ItemName(combo.fill.item)), ns.db.useBags)
+	local fill = combo.via == "craft" and combo.craftFill or combo.fill
+	BuyUnits({ { crate = combo.crate, fill = fill } },
+		("%s + %d %s%s"):format(combo.crate.short, combo.fill.qty, ns.ItemName(combo.fill.item), combo.via == "craft" and " (craft)" or ""), ns.db.useBags)
 end
 
 -- Bags & bank tab: buy what is missing so every crate you own gets a bundle and every
@@ -80,7 +82,7 @@ end
 function ns.BuyMissing(row)
 	local units = {}
 	for _, p in ipairs(row.parts) do
-		if p.n > 0 then units[#units + 1] = { crate = row.crate, fill = p.fill, count = p.n } end
+		if p.n > 0 then units[#units + 1] = { crate = row.crate, fill = p.craft and ns.CraftVariant(p.fill) or p.fill, count = p.n } end
 	end
 	local extra = row.crates - row.bundles
 	if extra > 0 then
@@ -92,7 +94,7 @@ function ns.BuyMissing(row)
 			ns.Print("No bundle for %s is priced: scan the auction house first.", row.crate.short)
 			return
 		end
-		units[#units + 1] = { crate = row.crate, fill = best.fill, count = extra }
+		units[#units + 1] = { crate = row.crate, fill = best.via == "craft" and best.craftFill or best.fill, count = extra }
 	end
 	if #units == 0 then return end
 	BuyUnits(units, ("Complete %s"):format(row.crate.short), "all")
@@ -134,10 +136,11 @@ function ns.PlanGoal(n, exact)
 			#plan.units == 1 and "" or "s", plan.favor, ns.CoinsFull(plan.cost), ns.CoinsFull(plan.cost / math.max(1, plan.favor)))
 	end
 	for _, g in ipairs(plan.groups) do
-		ns.Print("  %dx %s with %d %s each: %s", g.count, g.crate.short, g.fill.qty, ns.ItemName(g.fill.item), ns.CoinsFull(g.cost))
+		ns.Print("  %dx %s with %d %s each%s: %s", g.count, g.crate.short, g.fill.qty, ns.ItemName(g.fill.item), g.fill.recipe and (" " .. ns.CRAFT_TAG) or "", ns.CoinsFull(g.cost))
 	end
 	ns.StartQueue(plan, ("Goal: %d Favor"):format(n))
 	PrintFromBank(plan)
+	ns.PrintCrafts(plan)
 	ns.offset = 0
 end
 
@@ -281,6 +284,7 @@ function handlers.COMMODITY_PURCHASE_SUCCEEDED() ns.OnCommodityBought() end
 function handlers.COMMODITY_PURCHASE_FAILED() ns.OnCommodityFailed() end
 function handlers.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID) ns.OnItemBought(auctionID) end
 function handlers.AUCTION_HOUSE_SHOW_ERROR(err) ns.OnAuctionError(err) end
+function handlers.SKILL_LINES_CHANGED() ns.RefreshProfessions(); ns.UpdateUI() end
 
 local ev = CreateFrame("Frame")
 ev:SetScript("OnEvent", function(_, event, ...)
@@ -298,6 +302,31 @@ end
 
 local function OnOff(v) return v == "on" or v == "1" or v == "true" or v == "yes" end
 
+-- /crates craft: show what crafting is doing, switch it, or override a profession
+function ns.CraftCommand(rest)
+	local db = ns.db
+	local word, state = rest:lower():match("^(%S*)%s*(%S*)")
+	if word == "on" or word == "off" then
+		db.useCrafting = word == "on"
+	elseif word ~= "" then
+		local prof
+		for _, p in ipairs(ns.CRAFT_PROFESSIONS) do if p:lower() == word then prof = p end end
+		if not prof or (state ~= "on" and state ~= "off" and state ~= "auto") then
+			ns.Print("Usage: /crates craft on|off   or   /crates craft <%s> on|off|auto", table.concat(ns.CRAFT_PROFESSIONS, "|"):lower())
+			return
+		end
+		db.craftProf[prof] = state ~= "auto" and state or nil
+	end
+	ns.RefreshProfessions()
+	ns.Print("Crafting is %s. A bundle you can craft from base materials is priced that way when it is cheaper.", db.useCrafting == false and "|cffff4444off|r" or "|cff00ff00on|r")
+	for _, p in ipairs(ns.CRAFT_PROFESSIONS) do
+		local o = db.craftProf[p]
+		local has = ns.KnowsProfession(p)
+		ns.Print("  %s: %s%s", p, has and "|cff00ff00used|r" or "|cff888888not used|r", o and (" (set by you: " .. o .. ")") or (has and " (found on your character)" or " (not found on your character; /crates craft " .. p:lower() .. " on forces it)"))
+	end
+	ns.UpdateUI(true)
+end
+
 local function Help()
 	ns.Print("Commands (/crates or /cheapcrates):")
 	ns.Print("  /crates  open or close the window")
@@ -312,6 +341,7 @@ local function Help()
 	ns.Print("  /crates wheel on|off  mouse wheel presses BUY while a shopping list is active")
 	ns.Print("  /crates favor <tier> <raw|crafted> <n> | favor reset  set the Favor a crate pays")
 	ns.Print("  /crates levels on|off  leave out crates above your level (now %s)", ns.db.respectLevel and "on" or "off")
+	ns.Print("  /crates craft [on|off | <profession> on|off|auto]  price bolts and bars you could craft (now %s)", ns.db.useCrafting == false and "off" or "on")
 	ns.Print("  /crates key <KEY>  bind the BUY key, e.g. /crates key F10")
 	ns.Print("  /crates minimap on|off  show or hide the minimap button")
 	ns.Print("  /crates autoshow on|off  open the window when the auction house opens (now %s)", ns.db.autoShow and "on" or "off")
@@ -327,7 +357,7 @@ local function Top(n)
 	ns.Print("Cheapest crates per Merchant's Favor (prices from %s ago):", ns.Age(ns.db.lastScan))
 	for i = 1, math.min(n, #best) do
 		local r = best[i]
-		ns.Print("  %d. %s + %d %s: %s for %d Favor = %s each", i, r.crate.short, r.fill.qty, ns.ItemName(r.fill.item),
+		ns.Print("  %d. %s + %d %s%s: %s for %d Favor = %s each", i, r.crate.short, r.fill.qty, ns.ItemName(r.fill.item), r.via == "craft" and (" " .. ns.CRAFT_TAG) or "",
 			ns.CoinsFull(r.total), r.favor, ns.CoinsFull(r.per))
 	end
 end
@@ -400,6 +430,8 @@ SlashCmdList.CHEAPCRATES = function(msg)
 		db.respectLevel = OnOff(rest:lower())
 		ns.Print("Crates above your level are %s.", db.respectLevel and "left out of plans" or "included")
 		ns.UpdateUI(true)
+	elseif cmd == "craft" then
+		ns.CraftCommand(rest)
 	elseif cmd == "key" then
 		local key = rest:upper()
 		if key == "" then ns.Print("Usage: /crates key F10"); return end

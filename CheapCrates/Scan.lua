@@ -400,7 +400,7 @@ FinishScan = function(sc)
 	for i = 1, 3 do
 		local r = combos[i]
 		if r then
-			ns.Print("  %d. %s + %d %s: %s (%s per Favor)", i, r.crate.short, r.fill.qty, ns.ItemName(r.fill.item),
+			ns.Print("  %d. %s + %d %s%s: %s (%s per Favor)", i, r.crate.short, r.fill.qty, ns.ItemName(r.fill.item), r.via == "craft" and (" " .. ns.CRAFT_TAG) or "",
 				ns.CoinsFull(r.total), ns.CoinsFull(r.per))
 		end
 	end

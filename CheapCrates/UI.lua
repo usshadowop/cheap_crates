@@ -1,7 +1,7 @@
 --[[
 	Cheap Crates - the window.
 
-	  [Scan]  status                    [x] Use bags + bank  [ ] Best fill only  [x] Scroll = BUY
+	  [Scan]  status                    [x] Use bags + bank  [ ] Best fill only  [x] Scroll = BUY  [x] Include crafting
 	  [Crates] [Shopping list]                                        Merchant's Favor: 123
 	  Crate             Fill with         Crate    Fill    Total  Favor  Per Favor  Actual  Act/Favor
 	  ...rows (Buy button on each)...
@@ -12,7 +12,7 @@
 local _, ns = ...
 local S = ns.S
 
-local W = 880
+local W = 912
 local ROW_H = 18
 local ROWS = 14
 local ROW_Y = -98
@@ -22,12 +22,12 @@ local COLS = {
 	{ key = "name", x = 10, w = 184, align = "LEFT" },
 	{ key = "fill", x = 198, w = 150, align = "LEFT" },
 	{ key = "crate", x = 352, w = 62, align = "RIGHT" },
-	{ key = "fillc", x = 418, w = 62, align = "RIGHT" },
-	{ key = "total", x = 484, w = 68, align = "RIGHT" },
-	{ key = "favor", x = 556, w = 44, align = "RIGHT" },
-	{ key = "per", x = 604, w = 64, align = "RIGHT" },
-	{ key = "actual", x = 672, w = 68, align = "RIGHT" },
-	{ key = "actualper", x = 744, w = 64, align = "RIGHT" },
+	{ key = "fillc", x = 418, w = 94, align = "RIGHT" },
+	{ key = "total", x = 516, w = 68, align = "RIGHT" },
+	{ key = "favor", x = 588, w = 44, align = "RIGHT" },
+	{ key = "per", x = 636, w = 64, align = "RIGHT" },
+	{ key = "actual", x = 704, w = 68, align = "RIGHT" },
+	{ key = "actualper", x = 776, w = 64, align = "RIGHT" },
 }
 local HEADERS = {
 	crates = { name = "Crate", fill = "Fill with (any one)", crate = "Crate", fillc = "Fill", total = "Total", favor = "Favor", per = "Per Favor", actual = "Actual", actualper = "Act/Favor" },
@@ -149,6 +149,10 @@ local bestCheck = Check("CheapCratesBestCheck", "Best fill only", 472,
 local wheelCheck = Check("CheapCratesWheelCheck", "Scroll = BUY", 588,
 	"While a shopping list is active at the auction house, every mouse wheel tick presses BUY (over the game world, this window, or anything that does not scroll). One tick = one purchase. The wheel never approves a price above the estimate: that needs a click on the pop-up. The wheel goes back to normal when the list is done or the auction house closes.",
 	function(on) ns.SetWheel(on) end)
+local craftCheck = Check("CheapCratesCraftCheck", "Include crafting", 696,
+	"Price bundles you could craft from base materials, when that is cheaper: Bolt of Linen Cloth from Linen Cloth (Tailoring), bars from ore (Mining). Only for professions you have; /crates craft shows which were found and lets you force one on or off. The Fill column marks such a bundle (craft) in orange, and Buy puts the materials on the shopping list instead of the finished item.",
+	function(on) ns.db.useCrafting = on; ns.UpdateUI(true) end)
+
 -- tabs ---------------------------------------------------------------------------------------
 
 local function Tab(text, view, x, width)
@@ -269,7 +273,8 @@ local function RowTooltip(row)
 				local fb = ns.db.book[r.fill.item]
 				local left = ("%d %s"):format(r.fill.qty, ns.ItemName(r.fill.item))
 				local right
-				if r.fillLadder.have >= r.fill.qty then right = "|cff00ff00owned|r"
+				if r.via == "craft" then right = (r.fillCost == 0 and "|cff00ff00owned|r" or ns.CoinsFull(r.fillCost)) .. " " .. ns.CRAFT_TAG
+				elseif r.fillLadder.have >= r.fill.qty then right = "|cff00ff00owned|r"
 				elseif r.fillCost then right = ns.CoinsFull(r.fillCost)
 				elseif r.fillMissing == "unscanned" then right = "not scanned"
 				elseif r.fillMissing == "short" then right = ("only %d listed"):format(fb and fb.listed or 0)
@@ -280,6 +285,22 @@ local function RowTooltip(row)
 				if r == d.combo then cr, cg, cb = 0.3, 1, 0.3 end
 				GameTooltip:AddDoubleLine(left, right, cr, cg, cb, 1, 1, 1)
 			end
+		end
+		local cx = d.combo
+		if cx.craft and cx.craft.crafts > 0 then
+			GameTooltip:AddLine(" ")
+			local prof = ns.RECIPES[cx.fill.item].prof
+			if cx.via == "craft" then
+				GameTooltip:AddLine(("Craft it (%s): %d craft%s make %d %s"):format(prof, cx.craft.crafts, cx.craft.crafts == 1 and "" or "s", cx.craft.crafts * ns.RECIPES[cx.fill.item].yield, ns.ItemName(cx.fill.item)), 1, 0.65, 0)
+			else
+				GameTooltip:AddLine(("You could craft it instead (%s), but buying it is cheaper:"):format(prof), 1, 0.65, 0)
+			end
+			for _, t in ipairs(cx.craft.takes) do
+				local right = t.ladder.have >= t.qty and "|cff00ff00owned|r" or (cx.craft.missing and "not priced" or ns.CoinsFull(t.ladder:Cost(0, t.qty) or 0))
+				GameTooltip:AddDoubleLine(("  %d %s"):format(t.qty, ns.ItemName(t.item)), right, 1, 1, 1, 1, 1, 1)
+			end
+			GameTooltip:AddDoubleLine("Crafting costs", cx.craft.cost and ns.CoinsFull(cx.craft.cost) or "not priced", 0.8, 0.8, 0.8, 1, 1, 1)
+			GameTooltip:AddDoubleLine("Buying it finished costs", cx.buyCost and ns.CoinsFull(cx.buyCost) or "none listed", 0.8, 0.8, 0.8, 1, 1, 1)
 		end
 		if d.combo.levelBlocked then
 			GameTooltip:AddLine(("You need level %d for this crate, so plans leave it out (/crates levels off to include it)."):format(c.level), 1, 0.4, 0.4, true)
@@ -304,7 +325,8 @@ local function RowTooltip(row)
 	elseif d.kind == "group" then
 		local g = d.group
 		GameTooltip:AddLine(("%d x %s"):format(g.count, g.crate.name))
-		GameTooltip:AddLine(("Filled with %d %s each"):format(g.fill.qty, ns.ItemName(g.fill.item)), 1, 1, 1)
+		GameTooltip:AddLine(("Filled with %d %s each"):format(g.fill.qty, ns.ItemName(g.fill.item)) .. (g.fill.recipe and (" " .. ns.CRAFT_TAG) or ""), 1, 1, 1)
+		if g.fill.recipe then GameTooltip:AddLine(("Crafted with your %s skill from the materials on this list."):format(g.fill.recipe.prof), 1, 0.65, 0, true) end
 		GameTooltip:AddDoubleLine("Favor", tostring(g.favor), 0.8, 0.8, 0.8, 1, 1, 1)
 		GameTooltip:AddDoubleLine("Cost", ns.CoinsFull(g.cost), 0.8, 0.8, 0.8, 1, 1, 1)
 		GameTooltip:AddDoubleLine("Per Favor", ns.CoinsFull(g.cost / math.max(1, g.favor)), 0.8, 0.8, 0.8, 1, 1, 1)
@@ -320,7 +342,11 @@ local function RowTooltip(row)
 			local right
 			if p.n > 0 then right = ("%d bundle%s"):format(p.n, p.n == 1 and "" or "s") .. ((p.have % p.fill.qty > 0) and (" + %d spare"):format(p.have % p.fill.qty) or "")
 			else right = ("%d more for a bundle"):format(p.fill.qty - p.have) end
+			if p.craft then right = right .. " " .. ns.CRAFT_TAG end
 			GameTooltip:AddDoubleLine(("%d %s (bundle of %d)  |cffaaaaaa%s|r"):format(p.have, ns.ItemName(p.fill.item), p.fill.qty, OwnedText(p.bags, p.bank)), right, 1, 1, 1, 1, 1, 1)
+			if p.craft and p.recipe then
+				GameTooltip:AddLine(("    craft %d (%s) from your %s"):format(p.crafts, p.recipe.prof, (function() local m = {}; for _, x in ipairs(p.recipe.mats) do m[#m + 1] = ns.ItemName(x.item) end; return table.concat(m, " + ") end)()), 1, 0.65, 0, true)
+			end
 		end
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddDoubleLine("Can fill (bags + bank)", ("%d (%d Favor)"):format(b.can, b.favor), 0.8, 0.8, 0.8, 0.3, 1, 0.3)
@@ -547,6 +573,20 @@ local function CostCell(cost, ladder, need, missing, itemID)
 	return "|cffff4444none|r"
 end
 
+-- the Fill column of a crate row; a bundle that has to be crafted gets an orange (craft) next to
+-- where the materials are (bags / bank) or what they cost
+local function FillCell(r)
+	if r.via ~= "craft" then return CostCell(r.fillCost, r.fillLadder, r.fill.qty, r.fillMissing, r.fill.item) end
+	local s
+	if r.fillCost == 0 then
+		s = r.craft.inBags and "|cff00ff00bags|r" or "|cff66ccffbank|r"
+	else
+		s = (r.est and "~" or "") .. ns.Coins(r.fillCost)
+	end
+	return s .. " " .. ns.CRAFT_TAG
+end
+ns.FillCell = FillCell
+
 local function BuildData()
 	local data = {}
 	if ns.db.view == "crates" then
@@ -586,6 +626,14 @@ local function BuildData()
 					data[#data + 1] = { kind = "text", text = ("    |cff66ccff%d x %s|r"):format(f.qty, ns.ItemName(f.itemID)) }
 				end
 			end
+			if q.plan and q.plan.crafts and #q.plan.crafts > 0 then
+				data[#data + 1] = { kind = "text", text = "|cffffa500Craft|r  (after buying: use your profession)" }
+				for _, e in ipairs(q.plan.crafts) do
+					local mats = {}
+					for _, m in ipairs(e.recipe.mats) do mats[#mats + 1] = ("%d %s"):format(m.qty * e.crafts, ns.ItemName(m.item)) end
+					data[#data + 1] = { kind = "text", text = ("    |cffffa500%d x %s|r  |cffaaaaaa(%s, %d made) from %s|r"):format(e.crafts, ns.ItemName(e.item), e.recipe.prof, e.makes, table.concat(mats, ", ")) }
+				end
+			end
 			data[#data + 1] = { kind = "text", text = #q.steps > 0 and "|cffffd100To buy|r  (one BUY press each)" or "|cff00ff00Nothing to buy: you already have everything in your bags.|r" }
 			for i, st in ipairs(q.steps) do data[#data + 1] = { kind = "step", step = st, index = i, current = (i == q.idx and not q.finished) } end
 		end
@@ -614,7 +662,7 @@ local function DrawRow(row, d)
 		c.name:SetText(nameColor .. r.crate.short .. "|r" .. (r.ownedBundles > 0 and (" |cff00ff00(%d)|r"):format(r.ownedBundles) or ""))
 		c.fill:SetText(("%d %s"):format(r.fill.qty, ns.ItemName(r.fill.item)))
 		c.crate:SetText(CostCell(r.crateCost, r.crateLadder, 1, r.crateMissing, r.crate.id))
-		c.fillc:SetText(CostCell(r.fillCost, r.fillLadder, r.fill.qty, r.fillMissing, r.fill.item))
+		c.fillc:SetText(FillCell(r))
 		c.total:SetText(r.total and ((r.est and "~" or "") .. ns.Coins(r.total)) or "-")
 		c.favor:SetText(tostring(r.favor) .. (r.favorEst and "|cff888888*|r" or ""))
 		c.per:SetText(r.per and ns.Coins(r.per) or "-")
@@ -639,7 +687,7 @@ local function DrawRow(row, d)
 	elseif d.kind == "group" then
 		local g = d.group
 		c.name:SetWidth(470)
-		c.name:SetText(("  %dx %s  |cffaaaaaawith %d %s each|r"):format(g.count, g.crate.short, g.fill.qty, ns.ItemName(g.fill.item)))
+		c.name:SetText(("  %dx %s  |cffaaaaaawith %d %s each|r"):format(g.count, g.crate.short, g.fill.qty, ns.ItemName(g.fill.item)) .. (g.fill.recipe and (" " .. ns.CRAFT_TAG) or ""))
 		c.total:SetText(ns.Coins(g.cost))
 		c.favor:SetText("+" .. g.favor)
 		c.per:SetText("")
@@ -652,7 +700,7 @@ local function DrawRow(row, d)
 			local name = ns.ItemName(p.fill.item)
 			if p.n > 0 then
 				local fromBank = p.n - p.nBags
-				parts[#parts + 1] = ("%dx %s"):format(p.n, name) .. (fromBank > 0 and (" |cff66ccff(%d bank)|r"):format(fromBank) or "")
+				parts[#parts + 1] = ("%dx %s"):format(p.n, name) .. (fromBank > 0 and (" |cff66ccff(%d bank)|r"):format(fromBank) or "") .. (p.craft and (" " .. ns.CRAFT_TAG) or "")
 			else parts[#parts + 1] = ("|cff888888%d/%d %s|r"):format(p.have, p.fill.qty, name) end
 		end
 		c.fill:SetText(#parts > 0 and table.concat(parts, ", ") or "|cff888888none|r")
@@ -695,6 +743,7 @@ local function Draw()
 	bagsCheck:SetChecked(db.useBags)
 	bestCheck:SetChecked(db.bestOnly)
 	wheelCheck:SetChecked(db.wheel)
+	craftCheck:SetChecked(db.useCrafting ~= false)
 	cratesTab:SetEnabled(view ~= "crates")
 	shopTab:SetEnabled(view ~= "shop")
 	bagsTab:SetEnabled(view ~= "bags")

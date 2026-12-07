@@ -271,6 +271,233 @@ check(goalPlan.groups[1] and goalPlan.groups[1].crate.id == TEXTILES and goalPla
 W.bagCount = {}
 CheapCratesDB.useBags = false
 
+print("== crafting: bolts from cloth, bars from ore")
+do
+	local INGOTS, BRONZE, COPPER_ORE, TIN_ORE = 248703, 2841, 2770, 2771
+	local function row(crate, fill) return findCombo(ns.Combos(), crate, fill) end
+	Listings(); Rescan("full")
+	CheapCratesDB.useBags = false
+	W.bagCount, W.bankCount = {}, {}
+	W.professions = {}; ns.RefreshProfessions()
+	local fb = row(FABRICS, BOLT)
+	check(fb.via == nil and fb.craft == nil and fb.fillCost == 20 * 200, "no profession: 20 Bolt of Linen Cloth is priced as bought (4000)")
+	check(ns.FillCell(fb):find("craft") == nil, "...and the Fill cell has no (craft)")
+
+	W.professions = { "Tailoring" }; ns.RefreshProfessions()
+	fb = row(FABRICS, BOLT)
+	check(fb.via == "craft" and fb.fillCost == 40 * 70 and fb.buyCost == 4000 and fb.craft.crafts == 20,
+		"Tailoring: 20 bolts crafted from 40 Linen (2800) beat buying them (4000)")
+	check(fb.total == fb.crateCost + 2800 and fb.craftFill.recipe.prof == "Tailoring", "...so the row's Total uses the crafted price")
+	check(ns.FillCell(fb):find("%(craft%)") and ns.FillCell(fb):find("|cffffa500", 1, true), "Fill cell: the price, then an orange (craft)")
+	CheapCratesDB.useCrafting = false
+	check(row(FABRICS, BOLT).via == nil, "Include crafting unticked: priced as bought again")
+	CheapCratesDB.useCrafting = true
+	CheapCratesDB.craftProf = { Tailoring = "off" }
+	check(row(FABRICS, BOLT).via == nil, "/crates craft tailoring off: not used even though you have it")
+	CheapCratesDB.craftProf = {}
+	W.professions = {}; ns.RefreshProfessions()
+	CheapCratesDB.craftProf = { Tailoring = "on" }
+	check(row(FABRICS, BOLT).via == "craft", "/crates craft tailoring on: used even if the client does not report it")
+	CheapCratesDB.craftProf = {}
+	W.professions = { "Tailoring" }; ns.RefreshProfessions()
+
+	-- what you own: 15 bolts and plenty of Linen means 5 crafts from 10 Linen and nothing to buy
+	CheapCratesDB.useBags = true
+	W.bagCount = { [BOLT] = 15, [LINEN] = 161 }
+	fb = row(FABRICS, BOLT)
+	check(fb.via == "craft" and fb.fillCost == 0 and fb.craft.crafts == 5 and fb.craft.takes[1].item == BOLT and fb.craft.takes[1].qty == 15
+		and fb.craft.takes[2].item == LINEN and fb.craft.takes[2].qty == 10, "15 bolts + 161 Linen owned: craft the 5 missing bolts from 10 Linen")
+	check(ns.FillCell(fb):find("bags", 1, true) and ns.FillCell(fb):find("%(craft%)"), "Fill cell: bags (craft)")
+	check(fb.fillKept == 15 * 200 + 10 * 70, "...Actual still counts the 15 bolts and 10 Linen at their auction house prices (3700)")
+	W.bagCount = { [BOLT] = 15 }; W.bankCount = { [LINEN] = 161 }
+	check(ns.FillCell(row(FABRICS, BOLT)):find("bank", 1, true), "Linen in the bank: bank (craft)")
+	W.bagCount, W.bankCount = {}, {}
+	CheapCratesDB.useBags = false
+
+	-- buying the finished item is cheaper: no craft, but the craft price is still known
+	W.ah.setCommodity(LINEN, { { unitPrice = 150, quantity = 500 } }); Rescan("full")
+	fb = row(FABRICS, BOLT)
+	check(fb.via == nil and fb.fillCost == 4000 and fb.craft.cost == 6000, "Linen at 150c: crafting (6000) loses to buying the bolts (4000)")
+	-- bolts not listed at all: crafting is the only way
+	Listings(); W.ah.setCommodity(BOLT, {}); Rescan("full")
+	fb = row(FABRICS, BOLT)
+	check(fb.via == "craft" and fb.fillCost == 2800 and fb.fillMissing == nil, "no bolts listed: priced by crafting")
+	Listings(); Rescan("full")
+
+	-- a plan buys the materials and says what to craft
+	local plan = ns.PlanUnits({ { crate = ns.CRATE_BY_ID[FABRICS], fill = row(FABRICS, BOLT).craftFill } }, false)
+	local buys = {}
+	for _, b in ipairs(plan.buys) do buys[b.itemID] = b.qty end
+	check(buys[LINEN] == 40 and buys[FABRICS] == 1 and buys[BOLT] == nil, "a plan for the crafted bundle buys 40 Linen and the crate, not bolts")
+	check(plan.crafts[1] and plan.crafts[1].item == BOLT and plan.crafts[1].crafts == 20 and plan.crafts[1].makes == 20 and plan.cost == 5000 + 2800,
+		"...says to craft 20 bolts, for 7800 in all")
+	check(plan.groups[1].fill.recipe ~= nil and plan.units[1].takes[1].item == LINEN, "...and the group is marked as crafted")
+
+	-- two crates that use the same Linen count it once: 60 owned, Textiles takes 40, bolts need 40 more
+	W.bagCount = { [LINEN] = 60 }
+	local shared = ns.PlanUnits({ { crate = ns.CRATE_BY_ID[TEXTILES], fill = row(TEXTILES, LINEN).fill }, { crate = ns.CRATE_BY_ID[FABRICS], fill = row(FABRICS, BOLT).craftFill } }, true)
+	local linenBuy = 0
+	for _, b in ipairs(shared.buys) do if b.itemID == LINEN then linenBuy = b.qty end end
+	check(linenBuy == 20, "60 Linen owned, 40 for Textiles and 40 for the bolts: buys 20, not 0")
+	W.bagCount = {}
+
+	-- the planner uses it: a crate and Linen you own make 10 Favor free
+	W.bagCount = { [FABRICS] = 1, [LINEN] = 161 }
+	local goal = ns.PlanFavor(10, true)
+	check(goal.cost == 0 and goal.groups[1] and goal.groups[1].crate.id == FABRICS and goal.groups[1].fill.recipe and #goal.buys == 0,
+		"Plan: an owned Fabrics crate is filled with bolts crafted from owned Linen, nothing bought")
+	local greedy = ns.GreedyPlan(10, true)
+	check(greedy.cost == 0 and greedy.groups[1] and greedy.groups[1].fill.recipe ~= nil, "the greedy planner can craft too")
+	W.bagCount = {}
+
+	-- the shopping list: the crate fails to buy, so the Linen is dropped with it
+	CheapCratesDB.useBags = false
+	Listings(); Rescan("full")
+	ns.BuyCombo(row(FABRICS, BOLT))
+	q = ns.S.queue
+	check(q and q.steps[1].itemID == FABRICS and q.steps[2].itemID == LINEN and q.steps[2].qty == 40, "Buy on a crafted bundle lists the crate and 40 Linen")
+	check(lastChat("Craft") and lastChat("20 x Bolt of Linen Cloth"), "...and prints what to craft")
+	click(CheapCratesSkipButton)
+	check(q.steps[2].status == "skipped" and q.steps[2].note == "no crate for it", "skipping the crate drops the Linen too")
+	ns.CancelQueue()
+
+	-- two crafted crates, only one is bought: the Linen is cut from 80 to 40
+	Listings(); Rescan("full")
+	local two = ns.PlanUnits({ { crate = ns.CRATE_BY_ID[FABRICS], fill = row(FABRICS, BOLT).craftFill, count = 2 } }, false)
+	ns.StartQueue(two, "two crafted crates")
+	q = ns.S.queue
+	check(q.steps[1].itemID == FABRICS and q.steps[1].qty == 2 and q.steps[2].itemID == LINEN and q.steps[2].qty == 80, "2 crafted crates: buy 2 crates and 80 Linen")
+	q.steps[1].got = 1
+	click(CheapCratesSkipButton)
+	check(q.steps[2].status ~= "skipped" and q.steps[2].qty == 40, "only 1 of the 2 crates bought: the Linen is cut to 40")
+	ns.CancelQueue()
+
+	-- not enough materials listed: the plan says so
+	W.ah.setCommodity(LINEN, { { unitPrice = 70, quantity = 10 } }); Rescan("full")
+	local fewMats = ns.PlanUnits({ { crate = ns.CRATE_BY_ID[FABRICS], fill = row(FABRICS, BOLT).craftFill } }, false)
+	check(fewMats.short == true, "only 10 Linen listed for a 40 Linen craft: the plan is short")
+	Listings(); Rescan("full")
+	check(ns.PlanUnits({ { crate = ns.CRATE_BY_ID[FABRICS], fill = row(FABRICS, BOLT).craftFill } }, false).short == false, "...and not short when 500 are listed")
+
+	-- the bags & bank tab counts what you could craft
+	W.bagCount = { [BOLT] = 15, [LINEN] = 161, [FABRICS] = 1 }
+	local rows = ns.BagFill()
+	local fr
+	for _, r in ipairs(rows) do if r.crate.id == FABRICS then fr = r end end
+	local bp
+	for _, p in ipairs(fr.parts) do if p.fill.item == BOLT then bp = p end end
+	check(bp and bp.n == 4 and bp.craft and bp.nBags == 4 and fr.can == 1, "Bags & bank: 15 bolts + 161 Linen are 4 bundles of 20 bolts (3 need crafting), can fill the 1 crate")
+	check(ns.OwnedBundles(fr.crate) == 4, "...and the (N) after the crate name says 4")
+	W.professions = {}; ns.RefreshProfessions()
+	check(ns.OwnedBundles(fr.crate) == 0, "without the profession the bolts alone are no bundle")
+	W.bagCount = {}
+
+	-- smelting: Bronze Bar makes 2 per craft
+	W.professions = { "Mining" }; ns.RefreshProfessions()
+	W.ah.setCommodity(COPPER_ORE, { { unitPrice = 30, quantity = 300 } })
+	W.ah.setCommodity(TIN_ORE, { { unitPrice = 40, quantity = 300 } })
+	W.ah.setCommodity(BRONZE, { { unitPrice = 500, quantity = 100 } })
+	Rescan("full")
+	local br = row(INGOTS, BRONZE)
+	check(br.via == "craft" and br.craft.crafts == 5 and br.craft.takes[1].item == COPPER_ORE and br.craft.takes[1].qty == 5
+		and br.craft.takes[2].item == TIN_ORE and br.craft.takes[2].qty == 5 and br.fillCost == 5 * 30 + 5 * 40,
+		"Mining: 10 Bronze Bar = 5 crafts (2 per craft) from 5 Copper Ore + 5 Tin Ore (350 against 5000)")
+	-- the same ore cannot fill two bundles of one crate: 20 Copper Ore + 20 Tin Ore = a Copper bundle and a Tin bundle, no Bronze
+	W.bagCount = { [COPPER_ORE] = 20, [TIN_ORE] = 20 }
+	check(ns.OwnedBundles(ns.CRATE_BY_ID[INGOTS]) == 2, "20 Copper Ore + 20 Tin Ore: 2 bundles of Apprentice Ingots (20 Copper Bar, 20 Tin Bar), the ore is not counted again for Bronze")
+	W.professions = {}; ns.RefreshProfessions()
+	Listings(); Rescan("full")
+	W.bagCount, W.bankCount = {}, {}
+end
+
+print("== crafting in the window and the commands")
+do
+	local function rowFor(crate, fill)
+		for i = 1, 14 do
+			local d = ns.rows[i].data
+			if d and d.kind == "combo" and d.combo.crate.id == crate and d.combo.fill.item == fill then return ns.rows[i] end
+		end
+	end
+	Listings(); Rescan("full")
+	W.professions = { "Tailoring" }; ns.RefreshProfessions()
+	CheapCratesDB.useBags = false
+	CheapCratesDB.view = "crates"; CheapCratesDB.bestOnly = false; CheapCratesDB.sortKey = "name"; CheapCratesDB.sortDesc = false
+	ns.UpdateUI(true)
+	check(CheapCratesCraftCheck:GetChecked() == true, "Include crafting tick box starts ticked")
+	local fr = rowFor(FABRICS, BOLT)
+	check(fr and fr.cols.fillc:GetText():find("%(craft%)") and fr.cols.fillc:GetText():find("|cffffa500", 1, true), "Crates tab: the Fill column of the bolt row ends in an orange (craft)")
+	check(rowFor(FABRICS, HIDE).cols.fillc:GetText():find("craft") == nil, "...and the cured hide row (no recipe) does not")
+	fr:GetScript("OnEnter")(fr)
+	local tip = W.tipText()
+	check(tip:find("Craft it (Tailoring)", 1, true) and tip:find("40 Linen Cloth", 1, true) and tip:find("Crafting costs", 1, true) and tip:find("Buying it finished costs", 1, true),
+		"tooltip: how it is crafted, the materials, what crafting costs against buying")
+	check(tip:find("20 Bolt of Linen Cloth | [^\n]*%(craft%)") ~= nil, "tooltip: the option list marks the crafted bundle (craft)")
+	CheapCratesCraftCheck:SetChecked(false); click(CheapCratesCraftCheck)
+	check(CheapCratesDB.useCrafting == false and rowFor(FABRICS, BOLT).cols.fillc:GetText():find("craft") == nil, "unticking Include crafting takes (craft) away")
+	CheapCratesCraftCheck:SetChecked(true); click(CheapCratesCraftCheck)
+	check(CheapCratesDB.useCrafting == true and rowFor(FABRICS, BOLT).cols.fillc:GetText():find("%(craft%)"), "ticking it brings it back")
+
+	-- the shopping list tab
+	ns.BuyCombo(findCombo(ns.Combos(), FABRICS, BOLT))
+	CheapCratesDB.view = "shop"; ns.UpdateUI(true)
+	local groupText, craftHeader, craftLine
+	for i = 1, 14 do
+		local d, c = ns.rows[i].data, ns.rows[i].cols
+		if d and d.kind == "group" then groupText = c.name:GetText() end
+		if d and d.kind == "text" then
+			if d.text:find("Craft|r", 1, true) then craftHeader = d.text end
+			if d.text:find("Bolt of Linen Cloth", 1, true) then craftLine = d.text end
+		end
+	end
+	check(groupText and groupText:find("%(craft%)"), "Shopping list tab: the crate group is marked (craft)")
+	check(craftHeader and craftLine and craftLine:find("20 x Bolt of Linen Cloth") and craftLine:find("40 Linen Cloth") and craftLine:find("Tailoring"), "...with a Craft section saying what to make from what")
+	ns.CancelQueue()
+
+	-- the Bags & bank tab
+	W.bagCount = { [BOLT] = 15, [LINEN] = 161, [FABRICS] = 1 }
+	CheapCratesDB.view = "bags"; ns.UpdateUI(true)
+	local bagText
+	for i = 1, 14 do
+		local d = ns.rows[i].data
+		if d and d.kind == "bag" and d.bag.crate.id == FABRICS then bagText = ns.rows[i].cols.fill:GetText() end
+	end
+	check(bagText and bagText:find("4x Bolt of Linen Cloth", 1, true) and bagText:find("%(craft%)"), "Bags & bank tab: the bolt bundles you would craft are marked (craft)")
+	W.bagCount = {}
+	CheapCratesDB.view = "crates"; ns.UpdateUI(true)
+
+	-- /crates craft
+	W.chat = {}
+	W.slash("craft")
+	check(lastChat("Tailoring: .*used") and lastChat("Mining: .*not used"), "/crates craft lists the professions it found and uses")
+	W.slash("craft mining on")
+	check(CheapCratesDB.craftProf.Mining == "on" and ns.KnowsProfession("Mining"), "/crates craft mining on forces it")
+	W.slash("craft mining auto")
+	check(CheapCratesDB.craftProf.Mining == nil and not ns.KnowsProfession("Mining"), "/crates craft mining auto asks the client again")
+	W.slash("craft off")
+	check(CheapCratesDB.useCrafting == false and findCombo(ns.Combos(), FABRICS, BOLT).via == nil, "/crates craft off")
+	ns.UpdateUI(true)
+	check(CheapCratesCraftCheck:GetChecked() == false, "...and the tick box follows")
+	W.slash("craft on")
+	check(CheapCratesDB.useCrafting == true, "/crates craft on")
+	W.chat = {}
+	W.slash("craft cooking on")
+	check(lastChat("Usage") ~= nil and CheapCratesDB.craftProf.Cooking == nil, "an unknown profession shows the usage")
+	W.professions = {}; ns.RefreshProfessions()
+	CheapCratesDB.sortKey = "per"
+end
+
+print("== every recipe uses items the scan already prices")
+do
+	local priced = {}
+	for _, id in ipairs(ns.ALL_ITEMS) do priced[id] = true end
+	local bad = 0
+	for id, r in pairs(ns.RECIPES) do
+		if not priced[id] then bad = bad + 1 end
+		for _, m in ipairs(r.mats) do if not priced[m.item] then bad = bad + 1 end end
+	end
+	check(bad == 0, "outputs and materials of every recipe are crate fills or fill materials the scan prices")
+end
+
 print("== bag inventory tick box")
 W.bagCount[BRIAR] = 10
 W.bagCount[TEXTILES] = 1

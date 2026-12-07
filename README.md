@@ -17,6 +17,11 @@ Finds the cheapest way to earn **Merchant's Favor** from Waylaid Crates, and buy
   of Silverleaf in your bank makes a row super cheap per Favor, but if it would sell for 5 gold,
   using it costs you 5 gold. These show that lost revenue, so you can tell when to sell instead
   of use.
+- **Crafting**: if you have Tailoring or Mining, a bundle of bolts or bars is also priced as
+  crafted from base materials (Bolt of Linen Cloth from Linen Cloth, Bronze Bar from Copper and
+  Tin Ore, ...), whenever that is cheaper than buying it finished, and counting the materials
+  you own. Such a bundle is marked **(craft)** in orange in the Fill column. Buy then puts the
+  materials on the shopping list and tells you what to craft.
 - Every crate name on the Crates tab shows how many of it your materials in bags + bank can
   fill, e.g. **Expert Textiles (3)**.
 - **Bags & bank** tab: how many crates you can fill with what you own, how many right now from
@@ -87,6 +92,13 @@ Merchant's Favor, how many crates your bags and bank can fill, and any shopping 
    - `none` means nothing is listed. `?` means the item has not been scanned yet.
    - Grey crate names are above your level and are left out of plans.
    - Tick **Best fill only** to show one row per crate, with its cheapest bundle.
+   - **(craft)** in orange after `bags`, `bank` or a price in the Fill column means you have to
+     craft part of that bundle with your profession: `bags (craft)` is crafted from materials
+     you already carry, `bank (craft)` needs a trip to the bank first, and `28s (craft)` is
+     crafted from materials you would buy. Hover the row to see the crafts, the materials, what
+     crafting costs and what buying it finished would cost. The **Include crafting** tick box
+     turns it all off. Units of the item you already own are used first, so 15 bolts and
+     Linen make a 20-bolt bundle from 10 Linen.
    - Every bundle is used at the quantity the crate asks for, however many stacks that takes
      (40 Linen Cloth is two stacks of 20). There is no stack-size check.
 3. To buy one crate and its bundle, press **Buy** on its row.
@@ -124,6 +136,28 @@ at 50c, which is a very different price for a bundle of 20, so a bundle is shown
 full scan reads every listing instead (one request per item, about a minute). **Buy** and
 **Plan** read the exact listings of anything they are about to buy more than one of before
 building the list, and each item's price is checked again right before its purchase.
+
+### Crafting
+
+A bundle of a crafted item (a bolt, a bar) can be made from base materials instead of bought,
+when you have the profession. The recipes the addon knows are the ones whose materials it
+already prices:
+
+| Profession | Crafts |
+|---|---|
+| Tailoring | Bolt of Linen Cloth (2 Linen Cloth), Woolen (3 Wool), Silk (4 Silk), Mageweave (4), Runecloth (4) |
+| Mining (smelting) | Copper, Tin, Silver, Iron, Gold, Mithril, Truesilver and Thorium Bar (1 ore each); Bronze Bar (1 Copper Ore + 1 Tin Ore make 2) |
+
+Not included: cured hides (they need hides and salt), Steel (needs Coal), Dark Iron (needs the
+Black Forge) and engineering parts, because their materials are not on the scan list.
+
+How it prices: for each bundle it compares buying it finished (what you own first, then the
+auction house) with crafting it (the finished units you own first, then whole crafts from the
+base materials, what you own first, then the auction house), and uses the cheaper one. Plan and
+Goal do the same for every crate, and count a material shared by two crates (Linen for
+Textiles and for bolts) once. The pages the recipes came from do not state how many items a
+craft makes, so one is assumed (Bronze Bar: two). If a craft leaves spare items they are not
+counted. Smelting needs a forge nearby.
 
 ### Buying, and what protects your gold
 
@@ -183,6 +217,7 @@ over those curves then finds how many of each crate reach the goal for the least
 | `/crates wheel on\|off` | scroll wheel presses BUY (also a tick box) |
 | `/crates favor <tier> <raw\|crafted> <n>` | set the Favor a crate pays (`/crates favor reset` restores the defaults) |
 | `/crates levels on\|off` | leave out crates above your level (default on) |
+| `/crates craft` | show which professions crafting uses (also: `on`/`off`, or `<tailoring\|mining> on\|off\|auto` to override what the client reports) |
 | `/crates key <KEY>` | bind the BUY key |
 | `/crates minimap on\|off` | show or hide the minimap button (`/crates minimap` toggles) |
 | `/crates autoshow on\|off` | open the window when the auction house opens (default off) |
@@ -232,6 +267,13 @@ python3 tests/run.py
 It needs `lua5.1` on PATH or `pip install lupa`.
 
 ## Things to verify in game
+
+- **Crafting.** The addon finds your professions with the game's `GetProfessions` and
+  `GetProfessionInfo` (and the older skill-line calls), by their English names. That has not
+  been tried in the real client. `/crates craft` shows what it found, and
+  `/crates craft tailoring on` forces a profession if it is not found. The recipe amounts
+  come from the wiki's Classic pages and seemeta's Forever pages; if a craft in game takes
+  different amounts, tell me which.
 
 - The pop-up's **Accept** is a mouse click, which is what the game requires to place a
   purchase (the BUY button works the same way), but it has not been tried in the real client.

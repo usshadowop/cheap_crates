@@ -178,3 +178,47 @@ for _, c in ipairs(ns.CRATES) do
 		end
 	end
 end
+
+-------------------------------------------------------------------------------
+-- Crafting
+-------------------------------------------------------------------------------
+--[[
+	A bundle of a crafted item (bolts, bars) can also be made from base materials, when you have
+	the profession. ns.RECIPES[output item] = { prof, yield (items per craft, default 1),
+	mats = { {item, qty}, ... } } for ONE craft. Only crafts whose materials the scan already
+	prices (cloth and ore) are listed; hides, salt, coal and engineering parts are not.
+
+	Sources: warcraft.wiki.gg recipe pages (Classic) and seemeta.com's WoW Forever pages
+	(Bolt of Linen Cloth = 2 Linen Cloth there too). Those pages do not state a yield, so one item
+	per craft is assumed, except Bronze Bar (the wiki says x2). Skipped: Steel Bar (needs Coal) and
+	Dark Iron Bar (8 ore at the Black Forge). Smelting also needs a forge nearby.
+]]
+ns.RECIPES = {
+	-- Tailoring: bolts
+	[2996]  = { prof = "Tailoring", mats = { { 2589, 2 } } },   -- Bolt of Linen Cloth
+	[2997]  = { prof = "Tailoring", mats = { { 2592, 3 } } },   -- Bolt of Woolen Cloth
+	[4305]  = { prof = "Tailoring", mats = { { 4306, 4 } } },   -- Bolt of Silk Cloth
+	[4339]  = { prof = "Tailoring", mats = { { 4338, 4 } } },   -- Bolt of Mageweave
+	[14048] = { prof = "Tailoring", mats = { { 14047, 4 } } },  -- Bolt of Runecloth
+	-- Mining: smelting
+	[2840]  = { prof = "Mining", mats = { { 2770, 1 } } },      -- Copper Bar
+	[3576]  = { prof = "Mining", mats = { { 2771, 1 } } },      -- Tin Bar
+	[2841]  = { prof = "Mining", yield = 2, mats = { { 2770, 1 }, { 2771, 1 } } }, -- Bronze Bar (a Copper and a Tin Bar make 2)
+	[2842]  = { prof = "Mining", mats = { { 2775, 1 } } },      -- Silver Bar
+	[3575]  = { prof = "Mining", mats = { { 2772, 1 } } },      -- Iron Bar
+	[3577]  = { prof = "Mining", mats = { { 2776, 1 } } },      -- Gold Bar
+	[3860]  = { prof = "Mining", mats = { { 3858, 1 } } },      -- Mithril Bar
+	[6037]  = { prof = "Mining", mats = { { 7911, 1 } } },      -- Truesilver Bar
+	[12359] = { prof = "Mining", mats = { { 10620, 1 } } },     -- Thorium Bar
+}
+for id, r in pairs(ns.RECIPES) do
+	r.item = id
+	r.yield = r.yield or 1
+	for i, m in ipairs(r.mats) do r.mats[i] = { item = m[1], qty = m[2] } end
+end
+
+-- professions with recipes above (the names the game reports)
+ns.CRAFT_PROFESSIONS = { "Tailoring", "Mining" }
+
+-- orange tag that marks a bundle you have to craft
+ns.CRAFT_TAG = "|cffffa500(craft)|r"

@@ -42,6 +42,8 @@ ns.DEFAULTS = {
 	lastScan = nil,      -- time() of the last completed scan
 	useBags = true,      -- count crates and materials you already own (the "Use bags + bank" tick box)
 	useBank = true,      -- ...including your bank (/crates bank off: bags only)
+	useCrafting = true,  -- price bundles you could craft from base materials (needs the profession)
+	craftProf = {},      -- per profession override: ["Tailoring"] = "on" | "off" (nothing = ask the client)
 	bestOnly = false,    -- crates view: only the cheapest bundle of each crate
 	wheel = true,        -- mouse wheel presses BUY while a shopping list is active at the auction house
 	favor = {},          -- overrides: ["Artisan:crafted"] = 40
@@ -177,14 +179,66 @@ function ns.OwnedCount(id)
 	return bags + bank
 end
 
+-- What your bags and bank hold for each bundle of a crate: the finished items, plus (with the
+-- profession) what you could craft from the base materials you own. A material is used for one
+-- bundle of the crate only. Returns { {fill, have, bags, bank, n, nBags, craft, crafts, short} },
+-- only for bundles you own something toward; n = bundles you can fill (nBags: from your bags alone),
+-- craft = some of them have to be crafted first, short = units still missing for the next bundle.
+function ns.FillStock(crate)
+	local parts = {}
+	local poolAll, poolBags = {}, {}
+	local function pool(p, id, withBank)
+		if p[id] == nil then
+			local b, k = ns.ItemCounts(id)
+			p[id] = withBank and (b + k) or b
+		end
+		return p[id]
+	end
+	for _, o in ipairs(crate.fills) do
+		local bags, bank = ns.ItemCounts(o.item)
+		local have = bags + bank
+		local r = ns.CraftRecipe(o.item)
+		local n, nBags, crafts = math.floor(have / o.qty), math.floor(bags / o.qty), 0
+		local extra = 0
+		if r then
+			-- crafted units fill what the finished ones leave over
+			local function craftable(p, withBank)
+				local c = math.huge
+				for _, m in ipairs(r.mats) do c = math.min(c, math.floor(pool(p, m.item, withBank) / m.qty)) end
+				return c == math.huge and 0 or c
+			end
+			local restAll, restBags = have - n * o.qty, bags - nBags * o.qty
+			local possible = craftable(poolAll, true)
+			local more = math.floor((restAll + possible * r.yield) / o.qty)
+			if more > 0 then
+				crafts = math.ceil((more * o.qty - restAll) / r.yield)
+				for _, m in ipairs(r.mats) do poolAll[m.item] = pool(poolAll, m.item, true) - crafts * m.qty end
+				n = n + more
+			end
+			extra = possible * r.yield
+			local possibleBags = craftable(poolBags, false)
+			local moreBags = math.floor((restBags + possibleBags * r.yield) / o.qty)
+			if moreBags > 0 then
+				local craftsBags = math.ceil((moreBags * o.qty - restBags) / r.yield)
+				for _, m in ipairs(r.mats) do poolBags[m.item] = pool(poolBags, m.item, false) - craftsBags * m.qty end
+				nBags = nBags + moreBags
+			end
+		end
+		if have > 0 or n > 0 or extra > 0 then
+			parts[#parts + 1] = { fill = o, have = have, bags = bags, bank = bank, n = n, nBags = nBags,
+				craft = crafts > 0, crafts = crafts, extra = extra, recipe = r }
+		end
+	end
+	return parts
+end
+
 -- how many crates of this kind the fill materials in your bags and bank can fill (any of its
 -- bundles; a bundle may be several stacks, the crate takes the whole quantity)
 function ns.OwnedBundles(crate)
 	local total, fromBags = 0, 0
-	for _, o in ipairs(crate.fills) do
-		local bags, bank = ns.ItemCounts(o.item)
-		total = total + math.floor((bags + bank) / o.qty)
-		fromBags = fromBags + math.floor(bags / o.qty)
+	for _, p in ipairs(ns.FillStock(crate)) do
+		total = total + p.n
+		fromBags = fromBags + p.nBags
 	end
 	return total, fromBags
 end
@@ -219,6 +273,99 @@ end
 
 function ns.LevelBlocked(crate)
 	return ns.db.respectLevel and ns.PlayerLevel() < (crate.level or 0)
+end
+
+-------------------------------------------------------------------------------
+-- Crafting: a bundle of a crafted item (bolts, bars) can also be made from base materials
+-------------------------------------------------------------------------------
+
+-- the professions the client reports (lower case names), asked again every 20 s
+function ns.RefreshProfessions()
+	local known = {}
+	local function add(name)
+		if type(name) == "string" and name ~= "" and not IsSecret(name) then known[name:lower()] = true end
+	end
+	if GetProfessions and GetProfessionInfo then
+		pcall(function()
+			local a, b, c, d, e, f = GetProfessions()
+			for _, idx in pairs({ a, b, c, d, e, f }) do add((GetProfessionInfo(idx))) end
+		end)
+	end
+	if GetNumSkillLines and GetSkillLineInfo then
+		pcall(function()
+			for i = 1, GetNumSkillLines() do
+				local name, header = GetSkillLineInfo(i)
+				if not header then add(name) end
+			end
+		end)
+	end
+	ns.profs, ns.profsAt = known, GetTime and GetTime() or 0
+	return known
+end
+
+-- do you have this profession? An override from /crates craft wins over what the client says
+function ns.KnowsProfession(prof)
+	local o = ns.db and ns.db.craftProf and ns.db.craftProf[prof]
+	if o == "on" then return true elseif o == "off" then return false end
+	if not ns.profs or (GetTime and GetTime() - (ns.profsAt or 0) > 20) then ns.RefreshProfessions() end
+	return ns.profs[prof:lower()] == true
+end
+
+-- the recipe for an item when you can use it: crafting is on and you have the profession
+function ns.CraftRecipe(itemID)
+	local r = ns.RECIPES[itemID]
+	if not r or not ns.db or ns.db.useCrafting == false then return nil end
+	if not ns.KnowsProfession(r.prof) then return nil end
+	return r
+end
+
+-- the "craft" version of a bundle, or nil when it cannot be crafted. It is a fill like any other
+-- ({ item, qty }) plus .recipe, so plans, the shopping list and the planner treat it the same.
+function ns.CraftVariant(fill)
+	local r = ns.CraftRecipe(fill.item)
+	if not r then return nil end
+	local v = fill.craftVariant
+	if not v then
+		v = { item = fill.item, qty = fill.qty, recipe = r, base = fill }
+		fill.craftVariant = v
+	end
+	v.recipe = r
+	return v
+end
+
+-- what one bundle takes from the ladders L(id) right now: { {item, qty}, ... }, crafts.
+-- A direct bundle takes its own item. A crafted one takes the units of the item you still own
+-- first, then the base materials for the rest (a whole number of crafts).
+local function Takes(L, fill)
+	local r = fill.recipe
+	if not r then return { { item = fill.item, qty = fill.qty } }, 0 end
+	local xl = L(fill.item)
+	local own = math.max(0, math.min(fill.qty, xl.have - xl.pos))
+	local crafts = math.ceil((fill.qty - own) / r.yield)
+	local takes = {}
+	if own > 0 then takes[#takes + 1] = { item = fill.item, qty = own } end
+	if crafts > 0 then
+		for _, m in ipairs(r.mats) do takes[#takes + 1] = { item = m.item, qty = m.qty * crafts } end
+	end
+	return takes, crafts
+end
+
+-- cost of taking `takes` next from the ladders, nil when one of them cannot supply it
+local function PeekTakes(L, takes)
+	local total = 0
+	for _, t in ipairs(takes) do
+		local c = L(t.item):Peek(t.qty)
+		if not c then return nil end
+		total = total + c
+	end
+	return total
+end
+
+local function MoveTakes(L, takes, dir)
+	for _, t in ipairs(takes) do
+		local l = L(t.item)
+		l.pos = l.pos + dir * t.qty
+	end
 end
 
 -------------------------------------------------------------------------------
@@ -319,6 +466,32 @@ local function Missing(l, q)
 	return "short"
 end
 
+-- prices a crafted bundle on fresh ladders (what you own counts as the settings say)
+local function PriceCraft(v)
+	local db = ns.db
+	local cache = {}
+	local function L(id)
+		local l = cache[id]
+		if not l then l = ns.NewLadder(id, db.useBags and ns.OwnedCount(id) or 0); cache[id] = l end
+		return l
+	end
+	local takes, crafts = Takes(L, v)
+	local info = { takes = takes, crafts = crafts, cost = 0, actual = 0, kept = 0, noPrice = false, est = false, inBags = true }
+	for _, t in ipairs(takes) do
+		local l = L(t.item)
+		t.ladder = l
+		local c = l:Cost(0, t.qty)
+		local a, k, np = l:Actual(t.qty)
+		info.cost = (info.cost and c) and (info.cost + c) or nil
+		if info.actual and a then info.actual = info.actual + a; info.kept = info.kept + k else info.actual = nil end
+		if np then info.noPrice = true end
+		if l.est and (t.qty - l.have) > 1 then info.est = true end
+		if ns.BagCount(t.item) < t.qty then info.inBags = false end
+		if not c and not info.missing then info.missing = Missing(l, t.qty) end
+	end
+	return info
+end
+
 function ns.Combos()
 	local db = ns.db
 	local list = {}
@@ -333,6 +506,19 @@ function ns.Combos()
 			local fl = ns.NewLadder(o.item, db.useBags and ns.OwnedCount(o.item) or 0)
 			local fc = fl:Cost(0, o.qty)
 			local fAct, fKept, fNoPrice = fl:Actual(o.qty)
+			local fEst = fl.est and (o.qty - fl.have) > 1
+			local fMissing = Missing(fl, o.qty)
+			-- crafting it from base materials (only with the profession): used when it costs less
+			local buyCost, via, craft = fc, nil, nil
+			local cv = ns.CraftVariant(o)
+			if cv then
+				craft = PriceCraft(cv)
+				if craft.crafts > 0 and craft.cost and (not fc or craft.cost < fc) then
+					via, fc = "craft", craft.cost
+					fAct, fKept, fNoPrice = craft.actual, craft.kept, craft.noPrice
+					fEst, fMissing = craft.est, nil
+				end
+			end
 			local row = {
 				crate = c, fill = o, favor = favor,
 				crateCost = cc, fillCost = fc,
@@ -344,9 +530,12 @@ function ns.Combos()
 				keptTotal = (cAct and fAct) and (cKept + fKept) or nil,
 				crateNoPrice = cNoPrice, fillNoPrice = fNoPrice,
 				crateLadder = cl, fillLadder = fl,
-				crateMissing = Missing(cl, 1), fillMissing = Missing(fl, o.qty),
+				crateMissing = Missing(cl, 1), fillMissing = fMissing,
 				-- a key-pass price is exact for one unit (the crate) but only a floor for a bundle
-				est = fl.est and (o.qty - fl.have) > 1,
+				est = fEst,
+				-- via = "craft": the cheapest way to get this bundle is to craft it (see craft.takes);
+				-- buyCost is the price of buying it finished, craftFill is the fill a plan uses to craft
+				via = via, craft = craft, craftFill = cv, buyCost = buyCost,
 				levelBlocked = ns.LevelBlocked(c),
 				favorEst = ns.FavorIsEstimate(c),
 				ownedBundles = ownedBundles, bagBundles = bagBundles,
@@ -387,7 +576,8 @@ end
 -- bags alone can fill.
 -- rows: one per crate you hold a crate or any fill material for
 --   { crate, crates, cratesBank, bundles, bundlesBank, can, canNow, favor,
---     parts = { {fill, have, bags, bank, n, nBags} }, spareCrates, spareBundles }
+--     parts = { {fill, have, bags, bank, n, nBags, craft, crafts, extra} } (see FillStock),
+--     spareCrates, spareBundles }
 -- sum: { can, canNow, favor, spareCrates, spareBundles }
 function ns.BagFill()
 	local rows = {}
@@ -395,17 +585,11 @@ function ns.BagFill()
 	for _, c in ipairs(ns.CRATES) do
 		local cratesBags, cratesBank = ns.ItemCounts(c.id)
 		local crates = cratesBags + cratesBank
-		local bundles, bundlesBags, parts = 0, 0, {}
-		for _, o in ipairs(c.fills) do
-			local bags, bank = ns.ItemCounts(o.item)
-			local have = bags + bank
-			if have > 0 then
-				local n = math.floor(have / o.qty)
-				local nBags = math.floor(bags / o.qty)
-				bundles = bundles + n
-				bundlesBags = bundlesBags + nBags
-				parts[#parts + 1] = { fill = o, have = have, bags = bags, bank = bank, n = n, nBags = nBags }
-			end
+		local bundles, bundlesBags = 0, 0
+		local parts = ns.FillStock(c)
+		for _, p in ipairs(parts) do
+			bundles = bundles + p.n
+			bundlesBags = bundlesBags + p.nBags
 		end
 		if crates > 0 or #parts > 0 then
 			local levelBlocked = ns.LevelBlocked(c)
@@ -445,6 +629,8 @@ local function Candidates()
 		if favor > 0 and not ns.LevelBlocked(c) then
 			for _, o in ipairs(c.fills) do
 				out[#out + 1] = { crate = c, fill = o, favor = favor }
+				local cv = ns.CraftVariant(o)
+				if cv then out[#out + 1] = { crate = c, fill = cv, favor = favor } end
 			end
 		end
 	end
@@ -477,25 +663,50 @@ local function FinishPlan(units, useBags, target, short)
 	local L, set, have, bags = NewLadderSet(useBags)
 	local plan = { units = units, groups = {}, favor = 0, cost = 0, target = target, short = short, useBags = useBags, have = have, bags = bags, ladders = set }
 	local byKey = {}
+	plan.crafts = {}      -- crafts to do: { item, recipe, crafts, makes }
+	local craftBy = {}
 	for _, u in ipairs(units) do
-		local cl, fl = L(u.crate.id), L(u.fill.item)
+		local cl = L(u.crate.id)
 		local cc = cl:Cost(cl.pos, cl.pos + 1) or 0
-		local fc = fl:Cost(fl.pos, fl.pos + u.fill.qty) or 0
 		cl.pos = cl.pos + 1
-		fl.pos = fl.pos + u.fill.qty
+		-- what the bundle takes: its own item, or (crafted) your finished units and the materials
+		local takes, crafts = Takes(L, u.fill)
+		local fc = 0
+		for _, t in ipairs(takes) do
+			local l = L(t.item)
+			fc = fc + (l:Cost(l.pos, l.pos + t.qty) or 0)
+			l.pos = l.pos + t.qty
+		end
+		u.takes, u.crafts = takes, crafts
 		u.cost = cc + fc
 		plan.favor = plan.favor + u.favor
 		plan.cost = plan.cost + u.cost
-		local k = u.crate.id .. ":" .. u.fill.item
+		local k = u.crate.id .. ":" .. u.fill.item .. (u.fill.recipe and ":craft" or "")
 		local g = byKey[k]
 		if not g then
-			g = { crate = u.crate, fill = u.fill, count = 0, favor = 0, cost = 0 }
+			g = { crate = u.crate, fill = u.fill, count = 0, favor = 0, cost = 0, items = {}, crafts = 0 }
 			byKey[k] = g
 			plan.groups[#plan.groups + 1] = g
 		end
 		g.count = g.count + 1
 		g.favor = g.favor + u.favor
 		g.cost = g.cost + u.cost
+		g.crafts = g.crafts + crafts
+		for _, t in ipairs(takes) do
+			local known = false
+			for _, id in ipairs(g.items) do if id == t.item then known = true end end
+			if not known then g.items[#g.items + 1] = t.item end
+		end
+		if crafts > 0 then
+			local e = craftBy[u.fill.item]
+			if not e then
+				e = { item = u.fill.item, recipe = u.fill.recipe, crafts = 0, makes = 0 }
+				craftBy[u.fill.item] = e
+				plan.crafts[#plan.crafts + 1] = e
+			end
+			e.crafts = e.crafts + crafts
+			e.makes = e.makes + crafts * u.fill.recipe.yield
+		end
 	end
 	-- purchases: crates first (they are the scarce part), then fill materials
 	plan.buys = {}
@@ -514,7 +725,9 @@ local function FinishPlan(units, useBags, target, short)
 		end
 	end
 	for _, g in ipairs(plan.groups) do add(g.crate.id, true) end
-	for _, g in ipairs(plan.groups) do add(g.fill.item, false) end
+	for _, g in ipairs(plan.groups) do
+		for _, id in ipairs(g.items) do add(id, false) end
+	end
 	return plan
 end
 ns.FinishPlan = FinishPlan
@@ -528,10 +741,9 @@ function ns.PlanUnits(list, useBags)
 		end
 	end
 	local plan = FinishPlan(units, useBags, nil, false)
-	-- an explicit combo the auction house cannot supply
-	for _, u in ipairs(list) do
-		local cl, fl = plan.ladders[u.crate.id], plan.ladders[u.fill.item]
-		if cl.pos > cl.supply or fl.pos > fl.supply then plan.short = true end
+	-- an explicit combo the auction house cannot supply (a crate, a bundle or a crafting material)
+	for _, l in pairs(plan.ladders) do
+		if l.pos > l.supply then plan.short = true end
 	end
 	return plan
 end
@@ -550,8 +762,7 @@ local function GreedyPlan(target, useBags)
 			local cl = L(k.crate.id)
 			local cc = cl:Peek(1)
 			if cc then
-				local fl = L(k.fill.item)
-				local fc = fl:Peek(k.fill.qty)
+				local fc = PeekTakes(L, (Takes(L, k.fill)))
 				if fc then
 					local total = cc + fc
 					local score = total / math.min(k.favor, remaining)
@@ -563,10 +774,11 @@ local function GreedyPlan(target, useBags)
 			end
 		end
 		if not best then break end
-		local cl, fl = L(best.crate.id), L(best.fill.item)
+		local cl = L(best.crate.id)
 		cl.pos = cl.pos + 1
-		fl.pos = fl.pos + best.fill.qty
-		units[#units + 1] = { crate = best.crate, fill = best.fill, favor = best.favor }
+		local takes = Takes(L, best.fill)
+		MoveTakes(L, takes, 1)
+		units[#units + 1] = { crate = best.crate, fill = best.fill, favor = best.favor, takes = takes }
 		favor = favor + best.favor
 		remaining = remaining - best.favor
 	end
@@ -579,19 +791,23 @@ local function GreedyPlan(target, useBags)
 		local tried = {}
 		for i = #units, 1, -1 do
 			local u = units[i]
-			local k = u.crate.id .. ":" .. u.fill.item
+			local k = u.crate.id .. ":" .. u.fill.item .. (u.fill.recipe and ":craft" or "")
 			if not tried[k] and u.favor <= surplus then
 				tried[k] = true
-				local cl, fl = L(u.crate.id), L(u.fill.item)
-				local save = (cl:Cost(cl.pos - 1, cl.pos) or 0) + (fl:Cost(fl.pos - u.fill.qty, fl.pos) or 0)
+				local cl = L(u.crate.id)
+				local save = cl:Cost(cl.pos - 1, cl.pos) or 0
+				for _, t in ipairs(u.takes) do
+					local l = L(t.item)
+					save = save + (l:Cost(l.pos - t.qty, l.pos) or 0)
+				end
 				if not bestSave or save > bestSave then bestIdx, bestSave = i, save end
 			end
 		end
 		if not bestIdx then break end
 		local u = table.remove(units, bestIdx)
-		local cl, fl = L(u.crate.id), L(u.fill.item)
+		local cl = L(u.crate.id)
 		cl.pos = cl.pos - 1
-		fl.pos = fl.pos - u.fill.qty
+		MoveTakes(L, u.takes, -1)
 		surplus = surplus - u.favor
 	end
 
@@ -632,10 +848,12 @@ function ns.PlanFavor(target, useBags)
 	for _, g in ipairs(groups) do step = gcd(step, g.favor) end
 	local T = math.ceil(target / step)
 
-	-- 1. cost curves
-	local L = NewLadderSet(useBags)
+	-- 1. cost curves (each crate on its own ladders: crates that share a material, like Linen for
+	--    Textiles and for the bolts in Fabrics, are priced separately here; the plan itself is
+	--    then replayed on shared ladders, so its real cost counts every material once)
 	local work = 0
 	for _, g in ipairs(groups) do
+		local L = NewLadderSet(useBags)
 		g.f = g.favor / step
 		g.cost, g.choice = { [0] = 0 }, {}
 		local cl = L(g.crate.id)
@@ -643,14 +861,14 @@ function ns.PlanFavor(target, useBags)
 		for n = 1, math.ceil(T / g.f) do
 			local cc = cl:Cost(n - 1, n)
 			if not cc then break end
-			local bestFill, bestCost
+			local bestFill, bestCost, bestTakes
 			for _, o in ipairs(g.fills) do
-				local fc = L(o.item):Peek(o.qty)
-				if fc and (not bestCost or fc < bestCost) then bestFill, bestCost = o, fc end
+				local takes = Takes(L, o)
+				local fc = PeekTakes(L, takes)
+				if fc and (not bestCost or fc < bestCost) then bestFill, bestCost, bestTakes = o, fc, takes end
 			end
 			if not bestFill then break end
-			local fl = L(bestFill.item)
-			fl.pos = fl.pos + bestFill.qty
+			MoveTakes(L, bestTakes, 1)
 			total = total + cc + bestCost
 			g.cost[n], g.choice[n] = total, bestFill
 		end

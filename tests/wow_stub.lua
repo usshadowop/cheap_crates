@@ -15,6 +15,14 @@ W.violations = {}       -- restricted calls made outside a hardware event
 W.calls = {}            -- log of auction house calls
 
 function GetTime() return W.now end
+-- professions: W.professions = { "Tailoring", ... } (the client's GetProfessions / GetProfessionInfo)
+W.professions = {}
+function GetProfessions()
+	local t = {}
+	for i = 1, math.min(#W.professions, 6) do t[i] = i end
+	return unpack(t)
+end
+function GetProfessionInfo(i) return W.professions[i] end
 function time() return 1700000000 + math.floor(W.now) end
 function date(fmt, t) return "d" end
 function GetMoney() return W.money or 100000000 end

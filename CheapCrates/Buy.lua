@@ -132,7 +132,9 @@ local function RebuildFills(q)
 		if a == nil then a = plan.have[cid] or 0 end
 		if a > 0 then
 			avail[cid] = a - 1
-			need[u.fill.item] = (need[u.fill.item] or 0) + u.fill.qty
+			for _, t in ipairs(u.takes or { { item = u.fill.item, qty = u.fill.qty } }) do
+				need[t.item] = (need[t.item] or 0) + t.qty
+			end
 		else
 			avail[cid] = 0
 			dropped = dropped + 1
@@ -156,6 +158,16 @@ local function RebuildFills(q)
 		dropped, dropped == 1 and "" or "s", dropped == 1 and "it" or "them")
 end
 
+-- what to craft once the materials are bought, as chat lines
+function ns.PrintCrafts(plan)
+	if not plan or not plan.crafts or #plan.crafts == 0 then return end
+	for _, e in ipairs(plan.crafts) do
+		local mats = {}
+		for _, m in ipairs(e.recipe.mats) do mats[#mats + 1] = ("%d %s"):format(m.qty * e.crafts, ns.ItemName(m.item)) end
+		ns.Print("|cffffa500Craft|r (%s): %d x %s (%d made) from %s.", e.recipe.prof, e.crafts, ns.ItemName(e.item), e.makes, table.concat(mats, ", "))
+	end
+end
+
 local function Finish(q)
 	q.finished = true
 	local planned, bought, missed = 0, 0, 0
@@ -165,6 +177,10 @@ local function Finish(q)
 	end
 	ns.Print("|cff00ff00Shopping list finished.|r Spent %s (planned %s).%s", ns.CoinsFull(q.spent), ns.CoinsFull(planned),
 		missed > 0 and (" %d item%s not bought (skipped or unavailable)."):format(missed, missed == 1 and " was" or "s were") or " Everything bought.")
+	if q.plan and q.plan.crafts and #q.plan.crafts > 0 then
+		ns.Print("Now use your profession:")
+		ns.PrintCrafts(q.plan)
+	end
 	if q.plan and q.plan.target then
 		ns.Print("Fill the crates (right-click a crate with the bundle in your bags) and hand them in for Merchant's Favor.")
 	end
