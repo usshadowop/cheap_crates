@@ -29,6 +29,14 @@ CC.ns = ns
 
 ns.ADDON_NAME = ADDON_NAME
 
+-- the version from CheapCrates.toc (one place to bump), or nil if the client does not say
+function ns.Version()
+	local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	local v = get and get(ADDON_NAME, "Version")
+	if type(v) == "string" and v ~= "" then return v end
+	return nil
+end
+
 ns.DEFAULTS = {
 	book = {},           -- itemID -> { t, commodity, est, listed, rows = { {unit, qty, buyout?, auctionID?} } }
 	lastScan = nil,      -- time() of the last completed scan

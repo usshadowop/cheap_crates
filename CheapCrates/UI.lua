@@ -95,7 +95,7 @@ if UISpecialFrames then table.insert(UISpecialFrames, "CheapCratesFrame") end --
 
 local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 title:SetPoint("TOPLEFT", 12, -10)
-title:SetText("Cheap Crates")
+title:SetText(ns.Version() and ("Cheap Crates |cff999999v%s|r"):format(ns.Version()) or "Cheap Crates")
 
 local subtitle = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 subtitle:SetPoint("LEFT", title, "RIGHT", 8, 0)

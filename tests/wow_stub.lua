@@ -65,8 +65,9 @@ Frame.__index = function(t, k)
 	if type(k) == "string" and k:match("^%u") then return function() end end
 	return nil
 end
+W.regions = {}
 local function NewRegion()
-	return setmetatable({ _text = "" }, {
+	local r = setmetatable({ _text = "" }, {
 		__index = function(t, k)
 			if k == "SetText" then return function(self, s) self._text = s end end
 			if k == "GetText" then return function(self) return self._text end end
@@ -75,6 +76,8 @@ local function NewRegion()
 			if k == "GetTexture" then return function(self) return self._texture end end
 			return function() end
 		end })
+	W.regions[#W.regions + 1] = r
+	return r
 end
 function CreateFrame(kind, name, parent, template)
 	local f = setmetatable({ _scripts = {}, _events = {}, _shown = true, _kind = kind, _name = name, _parent = parent, _text = "" }, Frame)

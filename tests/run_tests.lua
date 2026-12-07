@@ -216,6 +216,12 @@ click(totalHeader)
 check(CheapCratesDB.sortKey == "total" and ns.rows[1].data.combo.total == 3000, "clicking the Total header sorts by total")
 CheapCratesDB.sortKey = "per"
 
+print("== version in the window title")
+check(ns.Version() == W.meta.Version and W.meta.Version:match("^%d+%.%d+%.%d+$"), "ns.Version() reads the TOC version: " .. tostring(ns.Version()))
+local titleText
+for _, f in ipairs(W.regions or {}) do if f._text and f._text:find("^Cheap Crates") then titleText = f._text end end
+check(titleText and titleText:find("v" .. W.meta.Version:gsub("%.", "%%."), 1), "window title shows the version: " .. tostring(titleText))
+
 print("== skip oversize bundles tick box")
 ns.UpdateUI(true)
 check(CheapCratesStackCheck:GetChecked() == true and CheapCratesDB.stackCheck ~= false, "tick box starts ticked: oversize bundles skipped")
