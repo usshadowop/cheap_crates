@@ -55,7 +55,19 @@ Enum = {
 }
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) W.chat[#W.chat + 1] = msg; if W.verbose then print("  [chat] " .. msg) end end }
-GameTooltip = setmetatable({}, { __index = function() return function() end end })
+-- the tooltip records its lines (W.tip) so tests can read what a hover shows
+W.tip = {}
+GameTooltip = setmetatable({
+	ClearLines = function() W.tip = {} end,
+	SetOwner = function() W.tip = {} end,
+	AddLine = function(_, text) W.tip[#W.tip + 1] = { text = text } end,
+	AddDoubleLine = function(_, left, right) W.tip[#W.tip + 1] = { text = left, right = right } end,
+}, { __index = function() return function() end end })
+function W.tipText()
+	local out = {}
+	for _, l in ipairs(W.tip) do out[#out + 1] = l.right and (tostring(l.text) .. " | " .. tostring(l.right)) or tostring(l.text) end
+	return table.concat(out, "\n")
+end
 
 -- frames ---------------------------------------------------------------------
 local Frame = {}

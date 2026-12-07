@@ -223,6 +223,24 @@ local titleText
 for _, f in ipairs(W.regions or {}) do if f._text and f._text:find("^Cheap Crates") then titleText = f._text end end
 check(titleText and titleText:find("v" .. W.meta.Version:gsub("%.", "%%."), 1), "window title shows the version: " .. tostring(titleText))
 
+print("== tooltip: the Favor sits between Actual cost and Actual per Favor")
+do
+	W.bagCount = { [LLEATHER] = 6 }
+	CheapCratesDB.useBags = true
+	CheapCratesDB.view = "crates"; CheapCratesDB.bestOnly = false
+	ns.UpdateUI(true)
+	local rowUI
+	for i = 1, 14 do local d = ns.rows[i].data; if d and d.kind == "combo" and d.combo.crate.id == TEXTILES and d.combo.fill.item == LLEATHER then rowUI = ns.rows[i] end end
+	rowUI:GetScript("OnEnter")(rowUI)
+	local tip = W.tipText()
+	local a1 = tip:find("Actual cost", 1, true)
+	local f1 = tip:find("Favor for turning it in | 5", 1, true)
+	local p1 = tip:find("Actual per Favor", 1, true)
+	check(a1 and f1 and p1 and a1 < f1 and f1 < p1, "tooltip lists Actual cost, then the Favor the crate pays (5), then Actual per Favor")
+	W.bagCount = {}
+	CheapCratesDB.useBags = false
+end
+
 print("== a bundle of several stacks")
 do
 	local saved, fills = {}, 0

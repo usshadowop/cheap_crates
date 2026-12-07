@@ -258,6 +258,7 @@ local function RowTooltip(row)
 			end
 			GameTooltip:AddDoubleLine("To buy (Total)", ns.CoinsFull(cb.total), 0.8, 0.8, 0.8, 1, 1, 1)
 			GameTooltip:AddDoubleLine("Actual cost", ns.CoinsFull(cb.actual), 0.8, 0.8, 0.8, 1, 0.65, 0)
+			GameTooltip:AddDoubleLine("Favor for turning it in", ("%d%s"):format(cb.favor, cb.favorEst and " (estimated)" or ""), 0.8, 0.8, 0.8, 1, 1, 1)
 			GameTooltip:AddDoubleLine("Actual per Favor", ns.CoinsFull(cb.actualPer), 0.8, 0.8, 0.8, 1, 0.65, 0)
 			GameTooltip:AddLine("Lowest auction house price, before the auction house cut. If you would rather have that gold than the Favor, sell them instead of using them.", 0.7, 0.7, 0.7, true)
 		end
