@@ -250,8 +250,16 @@ local function Evaluate(st)
 	local b = ns.db.book[st.itemID]
 	st.commodity = b and b.commodity
 	if not cost or avail <= 0 then
+		-- an empty answer may be no answer: ask the server once more before giving up on the item
+		if not st.rechecked then
+			st.rechecked = true
+			st.status = "pending"
+			st.lastBuyAt = GetTime() -- so the empty read just made does not count as fresh
+			ns.UpdateUI(true)
+			return
+		end
 		st.status, st.note = "failed", "none listed"
-		ns.Print("%s: none listed on the auction house; skipped.", ns.ItemName(st.itemID))
+		ns.Print("%s: none listed on the auction house (asked twice); skipped.", ns.ItemName(st.itemID))
 		Advance(S.queue)
 		return
 	end
