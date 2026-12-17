@@ -152,6 +152,7 @@ local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function()
 	if not ns.db then return end
 	if S.ahOpen then
+		ns.SettleEmptyAnswer()
 		ns.BuyPump()
 		ns.ScanPump()
 	end
@@ -201,7 +202,8 @@ end
 function handlers.AUCTION_HOUSE_SHOW()
 	S.ahOpen = true
 	S.boughtAuctions = {}
-	for _, r in pairs(ns.R) do r.freshAt = nil; r.awaiting = nil end
+	S.commodityAsked = nil
+	for _, r in pairs(ns.R) do r.freshAt = nil; r.awaiting = nil; r.emptyAt = nil end
 	if S.queue and not S.queue.finished then
 		local st = ns.CurrentStep()
 		if st and st.status ~= "done" then st.status = "pending" end
@@ -248,6 +250,7 @@ function handlers.ITEM_KEY_ITEM_INFO_RECEIVED() ns.UpdateUI() end
 -- search results
 function handlers.COMMODITY_SEARCH_RESULTS_UPDATED(itemID) ns.OnCommodityResults(itemID) end
 function handlers.COMMODITY_SEARCH_RESULTS_ADDED(itemID) ns.OnCommodityResults(itemID) end
+function handlers.COMMODITY_SEARCH_RESULTS_RECEIVED() ns.OnCommodityReceived() end
 function handlers.ITEM_SEARCH_RESULTS_UPDATED(itemKey) ns.OnItemResults(itemKey) end
 function handlers.ITEM_SEARCH_RESULTS_ADDED(itemKey) ns.OnItemResults(itemKey) end
 function handlers.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED() ns.OnBrowseResults() end

@@ -93,9 +93,19 @@ local function SortRows(rows)
 	while #rows > MAX_ROWS do table.remove(rows) end
 end
 
-function ns.ReadCommodity(id)
+-- final: this read is the answer (COMMODITY_SEARCH_RESULTS_RECEIVED, or the wait for it is over).
+-- Returns true when the book was written, "wait" when the rows are not in yet.
+function ns.ReadCommodity(id, final)
 	local ah = C_AH()
 	local n = ah.GetNumCommoditySearchResults(id) or 0
+	-- Forever names the item in COMMODITY_SEARCH_RESULTS_UPDATED while its rows are still empty
+	-- (and a refresh empties them when it is sent). An empty read while we wait for our own answer
+	-- is no answer: keep waiting for RECEIVED, or for the rows to show up.
+	local r0 = RT(id)
+	if n == 0 and not final and r0.awaiting then
+		r0.emptyAt = r0.emptyAt or GetTime()
+		return "wait"
+	end
 	local rows, listed = {}, 0
 	for i = 1, n do
 		local res = ah.GetCommoditySearchResultInfo(id, i)
@@ -113,6 +123,7 @@ function ns.ReadCommodity(id)
 	local r = RT(id)
 	r.isCommodity = true
 	r.freshAt = GetTime()
+	r.emptyAt = nil
 	return true
 end
 
@@ -155,7 +166,9 @@ function ns.SendDetail(id)
 		ah.SendSearchQuery(key, Sorts(), false)
 	end
 	r.awaiting = GetTime()
+	r.emptyAt = nil
 	r.sentKey = key
+	if r.isCommodity ~= false then S.commodityAsked = id end -- RECEIVED does not say which item
 	S.lastSend = GetTime()
 end
 
@@ -165,8 +178,37 @@ function ns.OnCommodityResults(id)
 	local r = RT(id)
 	if r.lastFrame == GetTime() and not r.awaiting then return end
 	r.lastFrame = GetTime()
-	if not ns.ReadCommodity(id) then return end
+	if ns.ReadCommodity(id) ~= true then return end
 	r.awaiting = nil
+	if S.commodityAsked == id then S.commodityAsked = nil end
+	ns.ResultsArrived(id)
+end
+
+-- COMMODITY_SEARCH_RESULTS_RECEIVED: the rows of the commodity we last asked for are in (the event names no item)
+function ns.OnCommodityReceived()
+	local id = S.commodityAsked
+	if not id then return end
+	local r = RT(id)
+	if not r.awaiting then return end
+	if ns.ReadCommodity(id, true) ~= true then return end
+	S.commodityAsked = nil
+	r.awaiting = nil
+	r.lastFrame = GetTime()
+	ns.ResultsArrived(id)
+end
+
+-- no RECEIVED came after an empty UPDATED: after a short wait, the empty answer stands
+local EMPTY_GRACE = 1.0
+function ns.SettleEmptyAnswer()
+	local id = S.commodityAsked
+	if not id then return end
+	local r = RT(id)
+	if not (r.awaiting and r.emptyAt) then return end
+	if GetTime() - r.emptyAt < EMPTY_GRACE then return end
+	if ns.ReadCommodity(id, true) ~= true then return end
+	S.commodityAsked = nil
+	r.awaiting = nil
+	r.lastFrame = GetTime()
 	ns.ResultsArrived(id)
 end
 

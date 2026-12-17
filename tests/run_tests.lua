@@ -760,6 +760,36 @@ check(q.steps[4].qty == 2 and q.steps[4].budget == 2000 and q.steps[3].qty == 20
 for _ = 1, 4 do press(CheapCratesBuyButton); W.run(1) end
 check(q.finished and q.steps[4].got == 2, "finished with 2 hides")
 
+for _, variant in ipairs({ "with RECEIVED", "without RECEIVED" }) do
+	print("== Forever: the results event comes before the rows (" .. variant .. ")")
+	Listings(); Rescan("full")
+	W.ah.emptyUpdated = true
+	W.ah.noReceived = (variant == "without RECEIVED")
+	ns.S.queue = nil
+	ns.PlanGoal(25)
+	RunUntil(function() return ns.S.queue ~= nil and ns.S.queue.plan.target == 25 end, 5)
+	q = ns.S.queue
+	W.chat = {}
+	for _ = 1, 30 do
+		W.press(function() CheapCratesFrame:GetScript("OnMouseWheel")(CheapCratesFrame, -1) end)
+		W.run(0.5)
+		if q.finished then break end
+	end
+	local failed = 0
+	for _, st in ipairs(q.steps) do if st.status ~= "done" then failed = failed + 1 end end
+	check(q.finished and failed == 0 and q.spent == 18500, "an empty first read is not taken as \"none listed\": everything bought")
+	check(lastChat("none listed") == nil, "no \"none listed\" message")
+	-- an item that really is not listed still fails, after asking twice
+	W.ah.listings[HIDE] = {}
+	W.run(2) -- the last read of hides is no longer fresh
+	ns.S.queue = nil
+	ns.StartQueue({ buys = { { itemID = HIDE, qty = 2, budget = 2000 } }, units = {}, groups = {}, have = {} }, "test")
+	q = ns.S.queue
+	RunUntil(function() return q.finished end, 15)
+	check(q.steps[1].status == "failed" and q.steps[1].note == "none listed" and lastChat("asked twice") ~= nil, "a really empty item fails after a second check")
+	W.ah.emptyUpdated, W.ah.noReceived = false, false
+end
+
 print("== the auction house closes mid-list")
 Listings(); Rescan("full")
 ns.BuyCombo(findCombo(ns.Combos(), FABRICS, HIDE))

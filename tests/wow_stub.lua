@@ -295,6 +295,12 @@ function ah.step()
 					local c = {}; for k, v in pairs(r) do c[k] = v end; snap[#snap + 1] = c
 				end
 				ah.results[p.itemID] = snap
+				if ah.emptyUpdated and W.items[p.itemID] and W.items[p.itemID].commodity then
+					-- as seen on Forever: UPDATED names the item while its rows are still empty; the rows
+					-- are there at RECEIVED, and UPDATED fires again about 0.3 s later
+					p.snap = snap
+					ah.results[p.itemID] = {}
+				end
 			end
 			if p.kind == "browsepage" then
 				W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
@@ -314,8 +320,15 @@ function ah.step()
 				W.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", p.auctionID)
 			elseif p.kind == "biderror" then
 				W.fire("AUCTION_HOUSE_SHOW_ERROR", Enum.AuctionHouseError.ItemNotFound)
+			elseif p.kind == "updated_again" then
+				W.fire("COMMODITY_SEARCH_RESULTS_UPDATED", p.itemID)
 			elseif W.items[p.itemID].commodity then
 				W.fire("COMMODITY_SEARCH_RESULTS_UPDATED", p.itemID)
+				if p.snap then
+					ah.results[p.itemID] = p.snap
+					if not ah.noReceived then W.fire("COMMODITY_SEARCH_RESULTS_RECEIVED") end
+					ah.pending[#ah.pending + 1] = { at = W.now + 0.3, kind = "updated_again", itemID = p.itemID }
+				end
 			else
 				W.fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = p.itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 })
 			end
@@ -343,6 +356,8 @@ local function throttledSend(name, itemID, key)
 	ah.sendLog = ah.sendLog or {}
 	ah.sendLog[#ah.sendLog + 1] = { t = W.now, itemID = itemID, name = name, key = key }
 	if key then ah.searchKey[itemID] = key end
+	-- Forever: a refresh empties the client's rows when it is sent
+	if ah.emptyUpdated and W.items[itemID] and W.items[itemID].commodity then ah.results[itemID] = {} end
 	enqueueResults(itemID, key)
 end
 
