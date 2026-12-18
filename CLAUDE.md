@@ -20,7 +20,8 @@
    one line each and ask which to adopt here; change nothing for them until the owner says so. Then move the
    marker (a documentation-only commit).
 
-   **Notes read up to: S22 (2026-12-18).**
+   **Notes read up to: S24 (2026-12-18).** S23 (red X on the minimap button while paused) was
+   listed but not adopted yet; ask the owner before adding it.
 
 `docs/CODE-OVERVIEW.md` maps the code (files, saved data, main flows). `docs/HANDOFF.md` is where the last chat
 left off. A chat that ends a stretch of work brings it up to date.
@@ -68,10 +69,18 @@ left off. A chat that ends a stretch of work brings it up to date.
 - **This GitHub repository is the source of truth.** Work here, push to `main`, then deploy (copy) `CheapCrates/`
   to `G:\My Drive\Wow Add Ons\CheapCrates` (the PC's AddOns folder points there). Never edit the live folder and
   back-port.
-- **Always push the newest version, without asking**, whenever the addon changes, then give the owner the link
-  `https://github.com/usshadowop/cheap_crates/archive/refs/heads/main.zip`.
-- **Ask before altering a feature that already exists.** A change that only adds (a new option, window or command) is
-  pushed at once. A change that would break or alter what the addon already does (how a feature works, how it is opened,
+- **Commit locally, push rarely (S24).** Every change is committed on this chat's `claude/...` branch as it is
+  made, with its version and changelog entry, and the tests run before each commit. Nothing is pushed to GitHub
+  until the end of the session (the owner says the work is done, or the chat is wrapping up) or until the owner
+  asks for a push (any message with "push" in it is the request). Each push on these repositories costs free GitHub
+  Actions minutes, so one push per session is the aim. When you do push, push the branch, fast-forward `main`
+  (below), and give the owner the link `https://github.com/usshadowop/cheap_crates/archive/refs/heads/main.zip`. Until
+  then, tell the owner what is committed and waiting, and that a push is one word away. **The Drive folder does
+  not wait for the push:** after every commit that changes the addon, copy `CheapCrates/` from the local checkout
+  into `G:\My Drive\Wow Add Ons\CheapCrates` at once (replace the old one), so the owner can /reload and test
+  it. GitHub stays the source of truth (S8); only the order changed: commit, deploy, test, push later.
+- **Ask before altering a feature that already exists.** A change that only adds (a new option, window or command) needs
+  no word from the owner. A change that would break or alter what the addon already does (how a feature works, how it is opened,
   what a setting means, what a key or wheel does, a default) is shown to the owner first, in a line or two per feature:
   what changes and why, and it is not pushed until he says so. The changelog entry names what was altered.
 - **Keep release zips out of the Drive folder.** Cloud chats cannot delete files there, so release and CurseForge
@@ -97,10 +106,14 @@ every chat starts from, so it must always hold every finished commit. The owner 
 Before starting work: `git fetch origin main`, base your branch on `origin/main` (rebase if behind), read
 `docs/CODE-OVERVIEW.md`.
 
-After every commit you push to your branch: `git fetch origin main`; if `origin/main` moved, `git rebase
-origin/main`, run the tests again, push your branch (`--force-with-lease` is fine on your own branch); then
-fast-forward `main`: `git push origin HEAD:main`. Never force-push `main` and never merge over someone else's
-commits. If the push to `main` is rejected, start again from the fetch.
+While working: commit on your branch, run the tests, do not push (S24, above). A session may hold several
+commits before anything leaves the machine.
+
+When it is time to push (end of the session, or the owner asks): `git fetch origin main`; if `origin/main` moved,
+`git rebase origin/main`, run the tests again; push your branch (`--force-with-lease` is fine on your own branch);
+then fast-forward `main`: `git push origin HEAD:main`. Never force-push `main` and never merge over someone else's
+commits. If the push to `main` is rejected, start again from the fetch. Before the session ends, make sure every
+commit has reached `main`: a commit that is only in the container is lost when the container is.
 
 ## Versions and changelog
 
