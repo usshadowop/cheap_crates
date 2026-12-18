@@ -77,16 +77,17 @@ end
 button:SetScript("OnDragStart", function(self)
 	if not Minimap then return end
 	self:LockHighlight()
-	self:SetScript("OnUpdate", Dragging)
+	self:SetScript("OnUpdate", Dragging) -- (pause-exempt: moving the button keeps working while paused)
 	GameTooltip:Hide()
 end)
 button:SetScript("OnDragStop", function(self)
-	self:SetScript("OnUpdate", nil)
+	self:SetScript("OnUpdate", nil) -- (pause-exempt: ends a drag)
 	self:UnlockHighlight()
 end)
 
 button:SetScript("OnClick", function(_, mouseButton)
 	if not ns.db then return end
+	if ns.paused then ns.ShowSettings(); return end -- paused: either click opens the settings
 	if mouseButton == "RightButton" then
 		if ns.frame:IsShown() and ns.db.view == "bags" then
 			ns.Hide()
@@ -103,6 +104,12 @@ end)
 button:SetScript("OnEnter", function(self)
 	if not ns.db then return end
 	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+	if ns.paused then
+		GameTooltip:SetText("Cheap Crates (paused)")
+		GameTooltip:AddLine("Click to open the settings and untick Pause.", 1, 1, 1, true)
+		GameTooltip:Show()
+		return
+	end
 	GameTooltip:AddLine("Cheap Crates")
 	local favor = ns.CurrentFavor()
 	if favor then GameTooltip:AddDoubleLine("Merchant's Favor", tostring(favor), 0.8, 0.8, 0.8, 1, 1, 1) end

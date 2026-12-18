@@ -227,6 +227,10 @@ function ns.StartScan(mode)
 		ns.Print("Open the auction house first, then press Scan.")
 		return false
 	end
+	if not ns.Awake() then
+		ns.Print("Open the Cheap Crates window to scan (/crates).")
+		return false
+	end
 	if S.queue and not S.queue.finished then
 		ns.Print("Finish or cancel the shopping list before scanning again (it uses the same request budget).")
 		return false
@@ -398,6 +402,7 @@ function ns.OnBrowseResults()
 end
 
 function ns.ScanPump()
+	if not ns.Awake() then return end -- asleep (S20): nothing goes to the auction house
 	local sc = S.scan
 	if not sc then return end
 	if not S.ahOpen then return end

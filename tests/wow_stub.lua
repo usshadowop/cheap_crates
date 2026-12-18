@@ -66,8 +66,12 @@ Frame.__index = function(t, k)
 	return nil
 end
 local function NewRegion()
-	return setmetatable({ _text = "" }, {
+	return setmetatable({ _text = "", _shown = true }, {
 		__index = function(t, k)
+			if k == "Show" then return function(self) self._shown = true end end
+			if k == "Hide" then return function(self) self._shown = false end end
+			if k == "SetShown" then return function(self, b) self._shown = b and true or false end end
+			if k == "IsShown" then return function(self) return self._shown end end
 			if k == "SetText" then return function(self, s) self._text = s end end
 			if k == "GetText" then return function(self) return self._text end end
 			if k == "SetTexture" then return function(self, t) self._texture = t end end
@@ -79,6 +83,8 @@ function CreateFrame(kind, name, parent, template)
 	local f = setmetatable({ _scripts = {}, _events = {}, _shown = true, _kind = kind, _name = name, _parent = parent, _text = "" }, Frame)
 	if name then _G[name] = f end
 	W.frames[#W.frames + 1] = f
+	if parent and parent._children then parent._children[#parent._children + 1] = f end
+	f._children, f._regions = {}, {}
 	return f
 end
 function Frame:SetScript(h, fn) self._scripts[h] = fn end
@@ -98,8 +104,14 @@ function Frame:Hide()
 end
 function Frame:SetShown(b) if b then self:Show() else self:Hide() end end
 function Frame:IsShown() return self._shown end
-function Frame:CreateTexture() return NewRegion() end
-function Frame:CreateFontString() return NewRegion() end
+function Frame:CreateTexture() local r = NewRegion(); self._regions[#self._regions + 1] = r; return r end
+function Frame:CreateFontString() local r = NewRegion(); self._regions[#self._regions + 1] = r; return r end
+function Frame:GetChildren() return unpack(self._children or {}) end
+function Frame:GetRegions() return unpack(self._regions or {}) end
+function Frame:SetHeight(h) self._h = h end
+function Frame:SetWidth(w) self._w = w end
+function Frame:SetSize(w, h) self._w, self._h = w, h end
+function Frame:Raise() self._raised = (self._raised or 0) + 1 end
 function Frame:SetText(s) self._text = s end
 function Frame:GetText() return self._text end
 function Frame:SetChecked(b) self._checked = b end
@@ -120,6 +132,19 @@ function Frame:GetEffectiveScale() return 1 end
 function Frame:GetParent() return self._parent end
 function Frame:HasFocus() return false end
 UIParent = CreateFrame("Frame", "UIParent")
+UIParent._h = 768
+-- the modern settings panel (Blizzard_Settings_Shared): canvas pages only
+W.settingsPages = {}
+Settings = {
+	RegisterCanvasLayoutCategory = function(frame, name)
+		local cat = { frame = frame, name = name, id = #W.settingsPages + 1 }
+		function cat:GetID() return self.id end
+		W.settingsPages[#W.settingsPages + 1] = cat
+		return cat
+	end,
+	RegisterAddOnCategory = function(cat) cat.registered = true end,
+	OpenToCategory = function(id) W.openedSettings = id end,
+}
 Minimap = CreateFrame("Frame", "Minimap", UIParent)
 W.cursorX, W.cursorY = 0, 0
 function GetCursorPosition() return W.cursorX, W.cursorY end

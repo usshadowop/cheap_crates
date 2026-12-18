@@ -62,6 +62,127 @@ end
 ns.OwnedText = OwnedText
 
 -------------------------------------------------------------------------------
+-- Window helpers: opaque and in front (S12), minimize to the title bar (S11), Minimize all (S16)
+-------------------------------------------------------------------------------
+
+local windowCount = 0
+-- a solid fill under everything, raised when shown or clicked, a frame level of its own
+function ns.Solidify(win)
+	windowCount = windowCount + 1
+	if win.SetToplevel then win:SetToplevel(true) end
+	if win.SetFrameLevel then win:SetFrameLevel(10 + windowCount * 40) end
+	local fill = win:CreateTexture(nil, "BACKGROUND", nil, -8)
+	fill:SetPoint("TOPLEFT", 3, -3)
+	fill:SetPoint("BOTTOMRIGHT", -3, 3)
+	fill:SetColorTexture(0.05, 0.05, 0.06, 1)
+	win.solidFill = fill
+	win:HookScript("OnMouseDown", function(self) self:Raise() end)
+end
+
+local NOSHOW = function() end
+local BACKDROP_PARTS = { "Center", "TopEdge", "BottomEdge", "LeftEdge", "RightEdge",
+	"TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner" }
+ns.windows = {} -- every window with a minimize button, for Minimize all
+
+local function SetMinTexture(btn, collapsed)
+	local art = collapsed and "Plus" or "Minus"
+	btn:SetNormalTexture("Interface\\Buttons\\UI-" .. art .. "Button-Up")
+	btn:SetPushedTexture("Interface\\Buttons\\UI-" .. art .. "Button-Down")
+	btn:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+end
+
+local function TitleButton(win, anchor, gap, tip)
+	local b = CreateFrame("Button", nil, win)
+	b:SetSize(16, 16)
+	b:SetPoint("RIGHT", anchor, "LEFT", -gap, 0)
+	SetMinTexture(b, false)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(type(tip) == "function" and tip() or tip, 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return b
+end
+
+-- Minimize to the title bar: every child and region but the title bar's is hidden, and Show on each is
+-- replaced by a do-nothing function while folded so a redraw cannot make it blink. Never by clipping.
+-- keep: the title bar's widgets. onRestore: the window's redraw.
+function ns.AddMinimize(win, key, anchor, titleH, keep, onRestore)
+	local btn = TitleButton(win, anchor, 4, function()
+		return win.collapsed and "Expand the window" or "Minimize the window to its title bar"
+	end)
+	win.minBtn = btn
+	win.keep = { [btn] = true }
+	for _, k in ipairs(keep or {}) do win.keep[k] = true end
+	if win.solidFill then win.keep[win.solidFill] = true end
+	for _, k in ipairs(BACKDROP_PARTS) do if win[k] then win.keep[win[k]] = true end end
+	win.collapsed = false
+	function win.SetCollapsed(self, on)
+		on = on and true or false
+		if self.collapsed == on then return end
+		self.collapsed = on
+		if on then
+			self.fullH = self:GetHeight()
+			self.wasShown = {}
+			for _, list in ipairs({ { self:GetChildren() }, { self:GetRegions() } }) do
+				for _, o in ipairs(list) do
+					if not self.keep[o] then
+						if o:IsShown() then self.wasShown[o] = true; o:Hide() end
+						o.Show = NOSHOW
+					end
+				end
+			end
+			self:SetHeight(titleH)
+		else
+			for _, list in ipairs({ { self:GetChildren() }, { self:GetRegions() } }) do
+				for _, o in ipairs(list) do
+					if not self.keep[o] then o.Show = nil end
+				end
+			end
+			for o in pairs(self.wasShown or {}) do o:Show() end
+			self.wasShown = nil
+			if self.fullH then self:SetHeight(self.fullH) end
+			if onRestore then onRestore() end
+		end
+		SetMinTexture(btn, on)
+		if ns.db then ns.db.collapsed[key] = on or nil end
+		if ns.RefreshMinimizeAll then ns.RefreshMinimizeAll() end
+	end
+	btn:SetScript("OnClick", function() win:SetCollapsed(not win.collapsed) end)
+	ns.windows[#ns.windows + 1] = { win = win, key = key }
+	return btn
+end
+
+-- after the saved settings load: fold each window the way it was left
+function ns.ApplyCollapsed()
+	for _, w in ipairs(ns.windows) do
+		if ns.db.collapsed[w.key] then w.win:SetCollapsed(true) end
+	end
+	ns.RefreshMinimizeAll()
+end
+
+-- Minimize all (S16): every open window down to its title bar; + expands them all once all are down
+local function AllCollapsed()
+	local any = false
+	for _, w in ipairs(ns.windows) do
+		if w.win:IsShown() then
+			any = true
+			if not w.win.collapsed then return false end
+		end
+	end
+	return any
+end
+
+function ns.MinimizeAll(expand)
+	if expand == nil then expand = AllCollapsed() end
+	for _, w in ipairs(ns.windows) do
+		if w.win:IsShown() then w.win:SetCollapsed(not expand) end
+	end
+	ns.RefreshMinimizeAll()
+end
+
+-------------------------------------------------------------------------------
 -- Frame
 -------------------------------------------------------------------------------
 
@@ -81,9 +202,10 @@ if frame.SetBackdrop then
 		tile = true, tileSize = 16, edgeSize = 14,
 		insets = { left = 3, right = 3, top = 3, bottom = 3 },
 	})
-	frame:SetBackdropColor(0, 0, 0, 0.88)
+	frame:SetBackdropColor(0, 0, 0, 1)
 end
-frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+ns.Solidify(frame)
+frame:SetScript("OnDragStart", function(self) self:Raise(); self:StartMoving() end)
 frame:SetScript("OnDragStop", function(self)
 	self:StopMovingOrSizing()
 	local point, _, relPoint, x, y = self:GetPoint()
@@ -102,6 +224,31 @@ subtitle:SetText("Waylaid Crates by cost per Merchant's Favor")
 local closeBtn = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
 closeBtn:SetPoint("TOPRIGHT", 2, 2)
 closeBtn:SetScript("OnClick", function() frame:Hide() end)
+
+-- the cog: opens the settings window (Settings.lua), 4 px left of the X
+local cog = CreateFrame("Button", "CheapCratesCogButton", frame)
+cog:SetSize(16, 16)
+cog:SetPoint("RIGHT", closeBtn, "LEFT", -4, 0)
+cog:SetNormalTexture("Interface\\AddOns\\CheapCrates\\media\\Gear")
+cog:SetHighlightTexture("Interface\\AddOns\\CheapCrates\\media\\Gear", "ADD")
+if cog.GetHighlightTexture and cog:GetHighlightTexture() then cog:GetHighlightTexture():SetAlpha(0.4) end
+cog:SetScript("OnClick", function() if ns.ToggleSettings then ns.ToggleSettings() end end)
+Tip(cog, "Options")
+
+-- minimize to the title bar, and Minimize all 20 px left of it, tinted gold
+local minAll
+local minBtn = ns.AddMinimize(frame, "main", cog, 28, { title, subtitle, closeBtn, cog }, function() ns.UpdateUI(true) end)
+minAll = TitleButton(frame, minBtn, 20, function()
+	return AllCollapsed() and "Expand every Cheap Crates window" or "Minimize all: every open Cheap Crates window down to its title bar (they stay open)"
+end)
+frame.keep[minAll] = true
+minAll:SetScript("OnClick", function() ns.MinimizeAll() end)
+function ns.RefreshMinimizeAll()
+	SetMinTexture(minAll, AllCollapsed())
+	local t = minAll.GetNormalTexture and minAll:GetNormalTexture()
+	if t then t:SetVertexColor(1, 0.82, 0) end
+end
+ns.RefreshMinimizeAll()
 
 -- toolbar ------------------------------------------------------------------------------------
 
@@ -129,7 +276,10 @@ local function Check(name, label, x, tip, onClick)
 	local fs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	fs:SetPoint("LEFT", cb, "RIGHT", 0, 0)
 	fs:SetText(label)
-	cb:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or false) end)
+	cb:SetScript("OnClick", function(self)
+		onClick(self:GetChecked() and true or false)
+		if ns.RefreshOptions then ns.RefreshOptions() end -- the settings window and page show the same value
+	end)
 	Tip(cb, tip)
 	cb.label = fs
 	return cb
@@ -447,7 +597,7 @@ local bindOwner = CreateFrame("Frame")
 
 -- only while the window is open: a hidden shopping list never buys on a stray scroll
 function ns.WheelActive()
-	return ns.db and ns.db.wheel and S.ahOpen and frame:IsShown() and S.queue ~= nil and not S.queue.finished
+	return ns.db and not ns.paused and ns.db.wheel and S.ahOpen and frame:IsShown() and S.queue ~= nil and not S.queue.finished
 end
 
 function ns.ApplyWheelBinding()
@@ -640,6 +790,7 @@ end
 local lastDraw, dirty = 0, false
 
 local function Draw()
+	if frame.collapsed then dirty = true; return end -- folded: redraw on expand
 	lastDraw, dirty = GetTime(), false
 	local db = ns.db
 	if not db then return end
@@ -756,10 +907,26 @@ function ns.DrawIfDirty()
 	if dirty and frame:IsShown() and GetTime() - lastDraw > 0.15 then Draw() end
 end
 
-frame:SetScript("OnShow", function() ns.followedIdx = nil; Draw(); ns.ApplyWheelBinding() end)
-frame:SetScript("OnHide", function() ns.ApplyWheelBinding() end)
+frame:SetScript("OnShow", function(self)
+	if ns.paused then self:Hide(); return end -- paused: no window opens (Pause.lua)
+	self:Raise()
+	ns.followedIdx = nil; Draw(); ns.ApplyWheelBinding()
+	if ns.RefreshMinimizeAll then ns.RefreshMinimizeAll() end
+end)
+-- the window closing puts the addon to sleep (S20): what ran at the auction house stops
+frame:SetScript("OnHide", function()
+	if S.scan and not ns.paused then
+		ns.StopScan(true)
+		ns.Say("window closed: scan stopped.")
+	end
+	local st = ns.CurrentStep and ns.CurrentStep()
+	if st and st.status == "checking" then st.status = "pending" end
+	ns.ApplyWheelBinding()
+	if ns.RefreshMinimizeAll then ns.RefreshMinimizeAll() end
+end)
 
 function ns.Show()
+	if ns.paused then if ns.ShowSettings then ns.ShowSettings() end; return end
 	frame:ClearAllPoints()
 	if ns.db.pos then
 		frame:SetPoint(ns.db.pos[1], UIParent, ns.db.pos[2], ns.db.pos[3], ns.db.pos[4])
@@ -777,4 +944,7 @@ function ns.Hide() frame:Hide() end
 function ns.Toggle()
 	if frame:IsShown() then frame:Hide() else ns.Show() end
 end
-function CheapCrates_Toggle() if ns.db then ns.Toggle() end end
+function CheapCrates_Toggle()
+	if ns.paused then if ns.ShowSettings then ns.ShowSettings() end; return end -- paused: the key opens the settings
+	if ns.db then ns.Toggle() end
+end

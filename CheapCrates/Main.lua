@@ -147,8 +147,9 @@ end
 
 local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function()
+	if ns.paused then return end
 	if not ns.db then return end
-	if S.ahOpen then
+	if S.ahOpen and ns.Awake() then -- asleep (S20): nothing goes to the auction house with the window closed
 		ns.BuyPump()
 		ns.ScanPump()
 	end
@@ -176,8 +177,17 @@ function handlers.ADDON_LOADED(name)
 		db.settingsVersion = 2
 	end
 	ns.db = db
+	ns.paused = db.paused and true or false
 	ns.MinimapInit()
+	ns.ApplyCollapsed()
+	if ns.InitOptions then ns.InitOptions() end
 	ns.UpdateUI(true)
+end
+
+function handlers.PLAYER_ENTERING_WORLD()
+	if ns.paused then
+		ns.Say("is paused: nothing runs until Pause is unticked (the minimap button opens the settings; /crates pause off).")
+	end
 end
 
 function handlers.PLAYER_LOGIN()
@@ -195,12 +205,8 @@ function handlers.AUCTION_HOUSE_SHOW()
 		local st = ns.CurrentStep()
 		if st and st.status ~= "done" then st.status = "pending" end
 	end
-	if ns.db.autoShow then
-		ns.Show()
-	elseif S.queue and not S.queue.finished and not ns.frame:IsShown() then
-		local left = #S.queue.steps - S.queue.idx + 1
-		ns.Print("Your shopping list has %d item%s left: click the minimap button (or /crates) to carry on.", left, left == 1 and "" or "s")
-	end
+	-- with the window closed the addon stays asleep and quiet (S20); the minimap tooltip shows a list in progress
+	if ns.db.autoShow then ns.Show() end
 	ns.ApplyWheelBinding()
 	ns.UpdateUI(true)
 end
@@ -270,6 +276,7 @@ function handlers.AUCTION_HOUSE_SHOW_ERROR(err) ns.OnAuctionError(err) end
 
 local ev = CreateFrame("Frame")
 ev:SetScript("OnEvent", function(_, event, ...)
+	if ns.paused and not ns.PAUSE_OK[event] then return end
 	local h = handlers[event]
 	if h then h(...) end
 end)
@@ -287,6 +294,10 @@ local function OnOff(v) return v == "on" or v == "1" or v == "true" or v == "yes
 local function Help()
 	ns.Print("Commands (/crates or /cheapcrates):")
 	ns.Print("  /crates  open or close the window")
+	ns.Print("  /crates settings  open or close the settings (also the cog by the X, and Options > AddOns)")
+	ns.Print("  /crates pause [on|off]  pause the whole addon (now %s)", ns.paused and "paused" or "running")
+	ns.Print("  /crates windows minimize | expand  every open window down to its title bar, or back")
+	ns.Print("  /crates version  the version you are running")
 	ns.Print("  /crates scan  quick scan: every crate and material, exact prices for the top 10 (a few seconds)")
 	ns.Print("  /crates scan full  every listing of every item (about a minute; also shift-click Scan)")
 	ns.Print("  /crates goal <favor>  cheapest way to that much Merchant's Favor, as a shopping list")
@@ -325,13 +336,34 @@ local KIND_ALIASES = { raw = "gathered", gathered = "gathered", crafted = "craft
 
 SLASH_CHEAPCRATES1 = "/crates"
 SLASH_CHEAPCRATES2 = "/cheapcrates"
-SlashCmdList.CHEAPCRATES = function(msg)
+local Slash
+SlashCmdList.CHEAPCRATES = function(msg) ns.Ask(Slash, msg) end -- the player asked: lines answer even while asleep
+
+local PAUSED_OK_WORDS = { pause = true, settings = true, options = true, config = true, help = true, ["?"] = true, version = true }
+
+Slash = function(msg)
 	if not ns.db then return end
 	msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	local cmd, rest = msg:match("^(%S*)%s*(.-)$")
 	cmd = (cmd or ""):lower()
 	local db = ns.db
-	if cmd == "" or cmd == "show" or cmd == "toggle" then
+	if ns.paused and not PAUSED_OK_WORDS[cmd] then
+		if cmd == "" then ns.ShowSettings(); return end
+		ns.Print("paused. /crates pause off (or untick Pause in the settings) resumes it.")
+		return
+	end
+	if cmd == "pause" then
+		ns.PauseCommand(rest)
+	elseif cmd == "settings" or cmd == "options" or cmd == "config" then
+		ns.ToggleSettings()
+	elseif cmd == "version" then
+		ns.Print("version %s", ns.Version())
+	elseif cmd == "windows" then
+		local a = rest:lower()
+		if a == "minimize" or a == "min" then ns.MinimizeAll(false)
+		elseif a == "expand" then ns.MinimizeAll(true)
+		else ns.Print("Usage: /crates windows minimize | expand") end
+	elseif cmd == "" or cmd == "show" or cmd == "toggle" then
 		if cmd == "show" then ns.Show() else ns.Toggle() end
 	elseif cmd == "hide" then
 		ns.Hide()

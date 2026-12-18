@@ -639,9 +639,16 @@ check(W.overrides.MOUSEWHEELDOWN == "CheapCratesWheelButton", "window open: the 
 ns.Hide()
 check(W.overrides.MOUSEWHEELDOWN == nil, "window closed: the wheel is released")
 W.chat = {}
+W.calls = {}
 W.fire("AUCTION_HOUSE_CLOSED"); W.fire("AUCTION_HOUSE_SHOW")
-check(not CheapCratesFrame:IsShown() and lastChat("shopping list has 2 items left") ~= nil, "at the auction house with a list waiting: a reminder, not the window")
+W.run(30)
+check(not CheapCratesFrame:IsShown() and #W.chat == 0, "asleep (S20): at the auction house with a list waiting, no window and no chat line")
+check(#W.calls == 0, "asleep (S20): 30 s at the auction house with the window closed sends nothing (" .. #W.calls .. " calls)")
+W.press(function() CheapCrates_BuyPressed() end)
+check(#W.calls == 0 and #W.chat == 0, "asleep: the BUY key does nothing, quietly")
 click(mb)
+W.run(1)
+check(#W.calls > 0, "opening the window at the auction house wakes it: the next item's price is checked")
 check(W.overrides.MOUSEWHEELDOWN == "CheapCratesWheelButton", "opening the window gives the wheel back to BUY")
 ns.CancelQueue()
 
@@ -673,7 +680,175 @@ RunUntil(function() return ns.S.queue ~= nil end, 5)
 check(ns.S.queue and ns.S.queue.plan.target == 10, "/crates goal plans from chat")
 ns.CancelQueue()
 
+print("== scan stops when the window closes (asleep, S20)")
+ns.Show()
+click(CheapCratesScanButton)
+W.run(0.5)
+check(ns.S.scan ~= nil, "scan running with the window open")
+W.chat = {}
+ns.Hide()
+check(ns.S.scan == nil and lastChat("window closed: scan stopped") ~= nil, "closing the window stops the scan and says so once")
+W.calls = {}
+W.run(5)
+check(#W.calls == 0, "nothing more goes to the auction house")
+
+print("== no whisper sound (S2)")
+do
+	local found
+	for _, f in ipairs(files) do
+		local fh = io.open(ADDON .. "/" .. f); local src = fh:read("*a"); fh:close()
+		if src:find("TELL_MESSAGE") then found = f end
+	end
+	check(not found, "no addon file plays SOUNDKIT.TELL_MESSAGE" .. (found and (" (" .. found .. ")") or ""))
+end
+
+print("== every handler is guarded by Pause (S13)")
+do
+	local bad = {}
+	for _, f in ipairs(files) do
+		if f:match("%.lua$") then
+			local lines = {}
+			for l in io.lines(ADDON .. "/" .. f) do lines[#lines + 1] = l end
+			for i, l in ipairs(lines) do
+				if l:find('SetScript%("OnEvent"') or l:find('SetScript%("OnUpdate"') or l:find("hooksecurefunc%(") or l:find("^function CheapCrates_") then
+					local ok = l:find("pause%-exempt") ~= nil
+					for j = i, math.min(#lines, i + 3) do if lines[j]:find("ns%.paused") then ok = true end end
+					if not ok then bad[#bad + 1] = f .. ":" .. i end
+				end
+			end
+		end
+	end
+	check(#bad == 0, "every OnEvent, OnUpdate, hook and binding function checks ns.paused" .. (#bad > 0 and (" (" .. table.concat(bad, ", ") .. ")") or ""))
+end
+
+print("== Pause")
+ns.Show()
+check(CheapCratesFrame:IsShown(), "window open before pausing")
+W.chat = {}
+W.slash("pause")
+check(ns.paused and CheapCratesDB.paused, "/crates pause pauses, and it is saved")
+check(not CheapCratesFrame:IsShown(), "pausing closes the window")
+W.calls = {}
+W.run(5)
+W.press(function() CheapCrates_BuyPressed() end)
+W.fire("BAG_UPDATE_DELAYED")
+check(#W.calls == 0, "paused: no auction house call, no key press acts")
+ns.Show()
+check(not CheapCratesFrame:IsShown() and CheapCratesSettings:IsShown(), "paused: opening the window opens the settings instead")
+CheapCratesSettings:Hide()
+click(mb)
+check(not CheapCratesFrame:IsShown() and CheapCratesSettings:IsShown(), "paused: the minimap button opens the settings")
+CheapCratesSettings:Hide()
+W.chat = {}
+W.slash("scan")
+check(lastChat("paused%. /crates pause off") ~= nil, "paused: other commands say how to resume")
+W.fire("AUCTION_HOUSE_CLOSED")
+check(not ns.S.ahOpen, "paused: the auction house closing still gets through")
+W.fire("AUCTION_HOUSE_SHOW")
+check(not ns.S.ahOpen, "paused: the auction house opening does not")
+W.slash("pause off")
+check(not ns.paused and not CheapCratesDB.paused and CheapCratesFrame:IsShown(), "/crates pause off resumes and brings the window back")
+W.fire("AUCTION_HOUSE_SHOW")
+
+print("== settings in two places (S5, S7)")
+CheapCratesSettings:Hide()
+click(CheapCratesCogButton)
+check(CheapCratesSettings:IsShown(), "the cog opens the settings window")
+check(ns.settingsVersionText:GetText() == "Version " .. W.meta.Version, "the settings window shows the version from the .toc (" .. tostring(ns.settingsVersionText:GetText()) .. ")")
+click(CheapCratesCogButton)
+check(not CheapCratesSettings:IsShown(), "the cog again closes it")
+local page = W.settingsPages[1]
+check(page and page.registered and page.name == "Cheap Crates", "a page under Options > AddOns")
+local function checksUnder(root)
+	local list = {}
+	local function walk(f)
+		for _, c in ipairs(f._children or {}) do
+			if c._kind == "CheckButton" or c._kind == "EditBox" then list[#list + 1] = c end
+			walk(c)
+		end
+	end
+	walk(root)
+	return list
+end
+local function helpsUnder(root)
+	local n = 0
+	local function walk(f)
+		for _, c in ipairs(f._children or {}) do
+			if c._kind == "Button" and c._helpIcon then n = n + 1 end
+			walk(c)
+		end
+	end
+	walk(root)
+	return n
+end
+local winControls, pageControls = checksUnder(CheapCratesSettings), checksUnder(page.frame)
+local nOptions = 0
+for _, o in ipairs(ns.OPTIONS) do if not o.header then nOptions = nOptions + 1 end end
+check(#winControls == nOptions and #pageControls == nOptions, ("both places show every option (%d, %d, %d)"):format(#winControls, #pageControls, nOptions))
+check(helpsUnder(CheapCratesSettings) == nOptions and helpsUnder(page.frame) == nOptions, "a \"?\" help icon by every option, in both places")
+check(ns.OPTIONS[1].header == "Pause" and ns.OPTIONS[2].key == "paused", "Pause is the first option")
+local minimapOpt
+for _, o in ipairs(ns.OPTIONS) do if o.key == "minimap" then minimapOpt = o end end
+check(minimapOpt ~= nil, "a Show minimap button option")
+for _, o in ipairs(ns.OPTIONS) do
+	if not o.header and not (o.help and #o.help > 20) then check(false, "help text for " .. o.key) end
+end
+-- tick "Best fill only" in the window: the page and the main window show it
+local idx
+for i, o in ipairs(ns.OPTIONS) do if o.key == "bestOnly" then idx = i end end
+local n = 0
+local winBox, pageBox
+for i, o in ipairs(ns.OPTIONS) do
+	if not o.header then n = n + 1 end
+	if i == idx then winBox, pageBox = winControls[n], pageControls[n] end
+end
+local before = CheapCratesDB.bestOnly
+winBox:SetChecked(not before)
+click(winBox)
+check(CheapCratesDB.bestOnly == not before and pageBox:GetChecked() == not before and CheapCratesBestCheck:GetChecked() == not before,
+	"a box ticked in the window shows in the page and on the main window at once")
+CheapCratesBestCheck:SetChecked(before)
+click(CheapCratesBestCheck) -- untick it from the main window
+check(CheapCratesDB.bestOnly == before and winBox:GetChecked() == before and pageBox:GetChecked() == before, "and the other way round")
+W.slash("settings")
+check(CheapCratesSettings:IsShown(), "/crates settings opens it")
+check(CheapCratesSettings:GetHeight() <= UIParent:GetHeight() * 0.85, "the settings window fits in 85% of the screen (S17)")
+W.chat = {}
+W.slash("version")
+check(lastChat("version " .. W.meta.Version:gsub("%.", "%%.")) ~= nil, "/crates version")
+
+print("== minimize, Minimize all (S11, S16)")
+ns.Show()
+local fullH = CheapCratesFrame:GetHeight()
+CheapCratesFrame.minBtn:GetScript("OnClick")(CheapCratesFrame.minBtn)
+check(CheapCratesFrame.collapsed and CheapCratesFrame:GetHeight() < 40 and CheapCratesDB.collapsed.main, "minimize folds the window to its title bar, saved")
+check(not CheapCratesScanButton:IsShown(), "the body is hidden")
+CheapCratesScanButton:Show()
+check(not CheapCratesScanButton:IsShown(), "and a redraw cannot show it (no blink)")
+check(CheapCratesFrame:IsShown() and ns.Awake(), "a folded window is still open (awake)")
+CheapCratesFrame.minBtn:GetScript("OnClick")(CheapCratesFrame.minBtn)
+check(not CheapCratesFrame.collapsed and CheapCratesFrame:GetHeight() == fullH and CheapCratesScanButton:IsShown() and not CheapCratesDB.collapsed.main, "restore brings the body back")
+W.slash("windows minimize")
+check(CheapCratesFrame.collapsed and CheapCratesSettings.collapsed, "/crates windows minimize folds every open window")
+W.slash("windows expand")
+check(not CheapCratesFrame.collapsed and not CheapCratesSettings.collapsed, "/crates windows expand")
+CheapCratesSettings:Hide()
+ns.MinimizeAll()
+check(CheapCratesFrame.collapsed and not CheapCratesSettings.collapsed, "Minimize all leaves closed windows alone")
+ns.MinimizeAll()
+check(not CheapCratesFrame.collapsed, "pressed again with everything down, it expands them all")
+
+print("== Escape closes every window (S21), opaque windows (S12)")
+local named = {}
+for _, n2 in ipairs(UISpecialFrames) do named[n2] = true end
+check(named.CheapCratesFrame and named.CheapCratesSettings, "both windows are in UISpecialFrames")
+check(CheapCratesFrame.solidFill ~= nil and CheapCratesSettings.solidFill ~= nil, "both windows have a solid fill")
+ns.ShowSettings()
+for n2 in pairs(named) do if _G[n2] then _G[n2]:Hide() end end
+check(not CheapCratesFrame:IsShown() and not CheapCratesSettings:IsShown() and not ns.Awake(), "one Escape closes them all and the addon sleeps")
+
 print("== scan stops when the auction house closes")
+ns.Show()
 click(CheapCratesScanButton)
 W.run(0.5)
 W.fire("AUCTION_HOUSE_CLOSED")
