@@ -56,6 +56,9 @@ ns.DEFAULTS = {
 	autoShow = false,    -- open by itself when the auction house opens (/crates autoshow on)
 	minimap = {},        -- minimap button: { hide = bool, angle = degrees }
 	view = "crates",
+	paused = false,      -- the Pause switch: the whole addon off until unticked (Pause.lua)
+	collapsed = {},      -- window name -> true while minimized to its title bar
+	settingsPos = nil,   -- where the settings window was dragged to
 }
 
 ns.S = {
@@ -82,10 +85,31 @@ end
 -- Helpers
 -------------------------------------------------------------------------------
 
-function ns.Print(fmt, ...)
+-- Asleep (S20 in wow_addon_notes): with the main window closed the addon sends nothing to the auction
+-- house and says nothing in chat on its own. A collapsed window is still open; the settings window does
+-- not count. ns.Print stays quiet while asleep unless the line answers the player (inside ns.Ask: a slash
+-- command or an option changed); ns.Say always speaks.
+ns.asking = 0
+function ns.Awake()
+	return not ns.paused and ns.frame ~= nil and ns.frame:IsShown() and true or false
+end
+
+function ns.Ask(fn, ...)
+	ns.asking = ns.asking + 1
+	local ok, err = pcall(fn, ...)
+	ns.asking = ns.asking - 1
+	if not ok then error(err, 0) end
+end
+
+function ns.Say(fmt, ...)
 	local msg = select("#", ...) > 0 and fmt:format(...) or fmt
 	local cf = DEFAULT_CHAT_FRAME or ChatFrame1
 	if cf then cf:AddMessage("|cff33ff99CheapCrates|r: " .. msg) end
+end
+
+function ns.Print(fmt, ...)
+	if ns.asking == 0 and not ns.Awake() then return end
+	ns.Say(fmt, ...)
 end
 
 function ns.IsSecret(v)

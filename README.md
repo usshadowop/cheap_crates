@@ -178,8 +178,8 @@ counted. Smelting needs a forge nearby.
   need, it asks first too.
 - **Scroll = BUY** (on by default) works only while a shopping list is active at the auction
   house and the Cheap Crates window is open. Closing the window gives the wheel straight back.
-  If you open the auction house with a list still waiting, you get a chat reminder rather than
-  a window that buys on a stray scroll. Wheel ticks over the game world or this window buy the
+  If you open the auction house with a list still waiting, nothing happens until you open the
+  window (the minimap button's tooltip shows the list in progress). Wheel ticks over the game world or this window buy the
   next item. Scrolling lists and chat still scroll. The wheel goes back to normal when the list
   is done, the window closes, or the auction house closes.
 
@@ -187,6 +187,22 @@ When the list is done, fill each crate: use the crate with the bundle in your ba
 sealed crates in for Merchant's Favor. Alliance: Marcy Baker, Azeroth Commerce Authority, Three
 Corners (Redridge Mountains). Horde: Dokimi, Durotar Supply and Logistics, west of the
 Crossroads (the Barrens). If an item you bought is not in your bags, collect it from the mailbox.
+
+## Settings, Pause and the window
+
+- **Settings** are in two places that match: the yellow cog next to the X on the window (or
+  `/crates settings`), and Game Menu > Options > AddOns > Cheap Crates. Every option has a `?`
+  you can hover for help. The settings window shows the version you are running at its top.
+- **Pause Cheap Crates** is the first setting (also `/crates pause`). It turns the whole addon
+  off until you untick it: no scanning, no buying, the BUY key and the scroll wheel do nothing
+  and the window does not open. No /reload needed. While paused, the minimap button and
+  `/crates` open the settings.
+- **Asleep with the window closed.** While the Cheap Crates window is closed, the addon sends
+  nothing to the auction house and prints nothing in chat on its own. Closing the window
+  (the X or Escape) stops a scan. A minimized window still counts as open.
+- **Minimize**: the `-` button by the cog folds a window to its title bar; the gold one beside
+  it folds every open Cheap Crates window at once (and expands them all again). Also
+  `/crates windows minimize | expand`. Escape closes every Cheap Crates window.
 
 ## How the Favor goal planner works
 
@@ -207,6 +223,10 @@ over those curves then finds how many of each crate reach the goal for the least
 | Command | What it does |
 |---|---|
 | `/crates` | open or close the window |
+| `/crates settings` | open or close the settings window (also the cog) |
+| `/crates pause [on\|off]` | pause the whole addon, or resume it |
+| `/crates windows minimize\|expand` | fold every open window to its title bar, or expand them |
+| `/crates version` | the version you are running |
 | `/crates scan` | average the lowest prices of all 126 items over 35 seconds, ignoring outliers |
 | `/crates scan full` | read every listing of every item (about a minute; also shift-click Scan) |
 | `/crates goal <favor>` | cheapest way to that much Favor, as a shopping list |
@@ -256,7 +276,9 @@ crate, price rises at the check and at the quote, a sold-out auction, the Favor 
 (including the "one 10-Favor crate beats two 5-Favor crates" case), a crate selling out
 mid-list, the scroll wheel, the request gate, the 35-second average and outliers, full scans,
 the approval pop-up, bags + bank counts,
-the Actual and Act/Favor columns, the minimap button, and slash
+the Actual and Act/Favor columns, the minimap button, Pause (including a check that every
+handler is guarded), sleeping with the window closed, the settings in both places, minimize,
+Escape, no whisper sound, and slash
 commands. Run them with Lua 5.1, the
 game's Lua version:
 

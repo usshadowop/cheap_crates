@@ -289,6 +289,7 @@ function ns.OnBuyResults(id)
 end
 
 function ns.BuyPump()
+	if not ns.Awake() then return end -- asleep (S20): nothing goes to the auction house
 	local st, q = Cur()
 	if not st or not S.ahOpen then return end
 	local now = GetTime()
@@ -336,6 +337,11 @@ local function HasMoney(amount)
 end
 
 function ns.Press(source)
+	if ns.paused then return end
+	if not ns.Awake() then -- asleep (S20): a key or wheel press with the window closed does nothing
+		if ns.asking > 0 then ns.Print("Open the Cheap Crates window to buy (/crates).") end
+		return
+	end
 	local st, q = Cur()
 	if not st then
 		if source ~= "wheel" then
@@ -406,6 +412,7 @@ end
 
 -- key binding entry point (Bindings.xml)
 function CheapCrates_BuyPressed()
+	if ns.paused then return end
 	if ns.db then ns.Press("key") end
 end
 
