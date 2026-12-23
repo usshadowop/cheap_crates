@@ -2,10 +2,11 @@
 
 ## First: read the shared notes, and work on the latest code
 
-1. **Read `WOW-ADDON-QUICKSTART.md` in `usshadowop/wow_addon_notes`** before any addon work: the client, the
-   addon skeleton, restricted calls, the auction house throttle, mail, chat, Lua 5.1 traps, the fake client for
-   tests. Read `research/AUCTION-HOUSE-SPEED.md` there before touching anything that searches or buys at the
-   auction house. That repository is attached to this project; if it is not, ask the owner to add it in Project
+1. **Start at `ADDON-MAP.md` in `usshadowop/wow_addon_notes`** (S26): one page on what each of the owner's addons
+   does, which owns a feature, where two depend on each other, and what to read for the job. Then read
+   `WOW-ADDON-QUICKSTART.md` there **by section, as the map's section 5 says**, not whole (whole only for a new
+   addon), and `research/AUCTION-HOUSE-SPEED.md` before touching anything that searches or buys at the auction
+   house. That repository is attached to this project; if it is not, ask the owner to add it in Project
    settings > Resources.
 2. **Commit general findings back to `wow_addon_notes`** in the same chat that learned them, with a confidence tag
    ([doc] / [source] / [game] / [sim] / [unverified]) and the client build. What is true for any addon goes there;
