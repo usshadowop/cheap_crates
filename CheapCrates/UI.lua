@@ -184,6 +184,12 @@ function ns.MinimizeAll(expand)
 	ns.RefreshMinimizeAll()
 end
 
+-- (0.9.0) Close all (S29): every open window closes, the main one too, as one press of Escape does (S21); the addon
+-- then sleeps (S20)
+function ns.CloseAll()
+	for _, w in ipairs(ns.windows) do w.win:Hide() end
+end
+
 -------------------------------------------------------------------------------
 -- Frame
 -------------------------------------------------------------------------------
@@ -251,6 +257,19 @@ function ns.RefreshMinimizeAll()
 	if t then t:SetVertexColor(1, 0.82, 0) end
 end
 ns.RefreshMinimizeAll()
+
+-- Close all, 20 px left of Minimize all: the X's art, tinted gold so it is told from the window's own X
+local closeAll = TitleButton(frame, minAll, 20, "Close all: every open Cheap Crates window closes, this one too (what Escape does). Also /crates windows close.")
+closeAll:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
+closeAll:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
+closeAll:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
+for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture" }) do
+	local t = closeAll[get] and closeAll[get](closeAll)
+	if t then t:SetVertexColor(1, 0.82, 0) end
+end
+closeAll:SetScript("OnClick", function() ns.CloseAll() end)
+frame.keep[closeAll] = true
+ns.closeAllBtn = closeAll
 
 -- toolbar ------------------------------------------------------------------------------------
 

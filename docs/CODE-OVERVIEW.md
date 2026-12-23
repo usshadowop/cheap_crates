@@ -9,7 +9,7 @@ The `.toc` loads these in order; each file gets `(addonName, ns)`.
 | `Pause.lua` | The Pause switch: `ns.paused`, `ns.PAUSE_OK`, `ns.SetPaused`, `/crates pause`. |
 | `Scan.lua` | The 35-second average scan (lowest prices, outliers dropped) and full scans; `ns.ScanPump` sends nothing while asleep. |
 | `Buy.lua` | The shopping list, BUY presses (button, key, wheel, the price pop-up), price checks, commodity quotes, `ns.BuyPump`. |
-| `UI.lua` | Window helpers (`ns.Solidify`, `ns.AddMinimize`, `ns.MinimizeAll`) and the main window `CheapCratesFrame`: tabs, rows, Plan, BUY bar, the cog, wheel binding. |
+| `UI.lua` | Window helpers (`ns.Solidify`, `ns.AddMinimize`, `ns.MinimizeAll`, `ns.CloseAll`) and the main window `CheapCratesFrame`: tabs, rows, Plan, BUY bar, the cog, wheel binding. |
 | `Settings.lua` | One `OPTIONS` list built into both the settings window `CheapCratesSettings` and the Options > AddOns canvas page; `ns.Version()`. |
 | `Minimap.lua` | The minimap button. |
 | `Main.lua` | Saved variables at `ADDON_LOADED`, the event dispatcher (pause-guarded), the per-frame driver, Buy/Plan entry points, slash commands. |

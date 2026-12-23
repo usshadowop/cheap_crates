@@ -3,9 +3,20 @@
 Newest first. Each version has a `Build:` link to the zip of that exact commit, so you can go back to any of them.
 Install: copy the unzipped `CheapCrates` folder into `G:\My Drive\Wow Add Ons` (replace the old one), then /reload.
 
-## 0.8.0 — the shared add-on standards, on top of 0.7.1
+## 0.9.0 — Close all windows
 
 Build: newest on main, https://github.com/usshadowop/cheap_crates/archive/refs/heads/main.zip
+
+- **Close all** (your ask of 2026-12-23; shared standard S29): a gold X on the window's title bar, left of the gold
+  Minimize all button. One click closes every open Cheap Crates window, this one too, exactly as Escape does, so a
+  running scan stops. Also `/crates windows close`.
+- Buttons that open a window close it on a second click (shared standard S30): checked, the cog and the minimap button
+  already did. Nothing already there was altered.
+- Not tested in game (the fake client only). Saved settings unchanged.
+
+## 0.8.0 — the shared add-on standards, on top of 0.7.1
+
+Build: https://github.com/usshadowop/cheap_crates/archive/62428fb5e87f44b94a19b3635f85509b2c2b4a0d.zip
 
 Everything in 0.7.1 (crafting, the Actual columns, the 35-second average scan, the approval pop-up) plus the shared
 standards. (An earlier 0.5.0 with these standards was built on 0.4.1 and left out 0.5.0 to 0.7.1 below; this replaces it.)

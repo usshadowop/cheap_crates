@@ -202,7 +202,9 @@ Crossroads (the Barrens). If an item you bought is not in your bags, collect it 
   (the X or Escape) stops a scan. A minimized window still counts as open.
 - **Minimize**: the `-` button by the cog folds a window to its title bar; the gold one beside
   it folds every open Cheap Crates window at once (and expands them all again). Also
-  `/crates windows minimize | expand`. Escape closes every Cheap Crates window.
+  `/crates windows minimize | expand`.
+- **Close all**: the gold X left of it closes every Cheap Crates window, as Escape does. Also
+  `/crates windows close`.
 
 ## How the Favor goal planner works
 
@@ -225,7 +227,7 @@ over those curves then finds how many of each crate reach the goal for the least
 | `/crates` | open or close the window |
 | `/crates settings` | open or close the settings window (also the cog) |
 | `/crates pause [on\|off]` | pause the whole addon, or resume it |
-| `/crates windows minimize\|expand` | fold every open window to its title bar, or expand them |
+| `/crates windows minimize\|expand\|close` | fold every open window to its title bar, expand them, or close them |
 | `/crates version` | the version you are running |
 | `/crates scan` | average the lowest prices of all 126 items over 35 seconds, ignoring outliers |
 | `/crates scan full` | read every listing of every item (about a minute; also shift-click Scan) |

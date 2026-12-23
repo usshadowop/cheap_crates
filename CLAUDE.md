@@ -9,7 +9,7 @@ If that file is not in the chat, read that section first. This file holds only w
 Names for those rules: `<Addon>` is `CheapCrates` (`CheapCrates/CheapCrates.toc`), `<repo>` is `cheap_crates`, the slash command is
 `/crates`, the Drive folder is `G:\My Drive\Wow Add Ons\CheapCrates`.
 
-**Notes read up to: S24 (2026-12-18).** S23 (red X on the minimap button while paused) was
+**Notes read up to: S30 (2026-12-23).** S29 (Close all) and S30 (a second click closes) are built (0.9.0). S25 (the log window) is not built; ask the owner before adding it. S23 (red X on the minimap button while paused) was
 listed but not adopted yet; ask the owner before adding it.
 
 ## Particular to this repository

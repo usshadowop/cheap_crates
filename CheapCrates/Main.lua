@@ -342,7 +342,7 @@ local function Help()
 	ns.Print("  /crates  open or close the window")
 	ns.Print("  /crates settings  open or close the settings (also the cog by the X, and Options > AddOns)")
 	ns.Print("  /crates pause [on|off]  pause the whole addon (now %s)", ns.paused and "paused" or "running")
-	ns.Print("  /crates windows minimize | expand  every open window down to its title bar, or back")
+	ns.Print("  /crates windows minimize | expand | close  every open window down to its title bar, back, or closed")
 	ns.Print("  /crates version  the version you are running")
 	ns.Print("  /crates scan  average the prices of every crate and material over %d seconds, ignoring outliers", ns.AVG_WINDOW)
 	ns.Print("  /crates scan full  every listing of every item (about a minute; also shift-click Scan)")
@@ -407,7 +407,8 @@ Slash = function(msg)
 		local a = rest:lower()
 		if a == "minimize" or a == "min" then ns.MinimizeAll(false)
 		elseif a == "expand" then ns.MinimizeAll(true)
-		else ns.Print("Usage: /crates windows minimize | expand") end
+		elseif a == "close" then ns.CloseAll()
+		else ns.Print("Usage: /crates windows minimize | expand | close") end
 	elseif cmd == "" or cmd == "show" or cmd == "toggle" then
 		if cmd == "show" then ns.Show() else ns.Toggle() end
 	elseif cmd == "hide" then
