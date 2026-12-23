@@ -14,7 +14,7 @@ local S = ns.S
 ns.paused = false
 -- events a paused addon still takes: loading and saving, and the game saying a window closed
 ns.PAUSE_OK = { ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_LOGOUT = true,
-	AUCTION_HOUSE_CLOSED = true, BANKFRAME_CLOSED = true }
+	AUCTION_HOUSE_CLOSED = true, BANKFRAME_CLOSED = true, TRADE_SKILL_SHOW = true, TRADE_SKILL_CLOSE = true }
 
 -- every top-level window of the addon but the settings window
 ns.PAUSE_WINDOWS = { "CheapCratesFrame" }

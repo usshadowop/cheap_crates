@@ -100,6 +100,40 @@ function ns.BuyMissing(row)
 	BuyUnits(units, ("Complete %s"):format(row.crate.short), "all")
 end
 
+-- My crates tab: a shopping list that fills the crates you own. which = "all" | "worth" (only the ones where
+-- filling beats selling) | a crate ID. The bundles are chosen again after the exact prices are read.
+function ns.FillOwned(which, exact)
+	if QueueBusy() then return end
+	if WaitForScan(function() ns.FillOwned(which, exact) end) then return end
+	local units, left = ns.OwnedFillUnits(which)
+	if #units == 0 then
+		if left > 0 then
+			ns.Print("None of your crates can be filled: no bundle is priced (scan the auction house first), or they are above your level.")
+		else
+			ns.Print(which == "worth" and "No crate of yours is worth filling at these prices." or "You have no Waylaid Crates in your bags or bank.")
+		end
+		return
+	end
+	local plan = ns.PlanUnits(units, "all")
+	exact = exact or 0
+	if S.ahOpen and exact < 4 then
+		local est = EstimatedBuys(plan)
+		if #est > 0 then
+			if exact == 0 then ns.Print("Reading exact prices for your crates' bundles...") end
+			ns.StartRefine(est, function() ns.FillOwned(which, exact + 1) end)
+			return
+		end
+	end
+	if S.queue and not S.queue.finished then ns.Print("Replaced the previous shopping list.") end
+	if left > 0 then ns.Print("|cffffff00%d of your crates left out:|r no bundle priced, or above your level.", left) end
+	local title = type(which) == "number" and ("Fill %d x %s"):format(#units, units[1].crate.short)
+		or ("Fill %d of my crates (%d Favor)"):format(#units, plan.favor)
+	ns.StartQueue(plan, title)
+	PrintFromBank(plan)
+	ns.PrintCrafts(plan)
+	ns.offset = 0
+end
+
 function ns.PlanGoal(n, exact)
 	if not n or n <= 0 then
 		ns.Print("Enter how much Merchant's Favor you need, e.g. /crates goal 200")
@@ -243,6 +277,13 @@ function handlers.AUCTION_HOUSE_CLOSED()
 	ns.UpdateUI(true)
 end
 
+-- the tabs added in 0.10.0 are not saved as the open one: an older build cannot draw them after a roll back
+function handlers.PLAYER_LOGOUT()
+	if ns.db and (ns.db.view == "own" or ns.db.view == "craft") then ns.db.view = "bags" end
+end
+function handlers.TRADE_SKILL_SHOW() ns.OnTradeSkill(true) end
+function handlers.TRADE_SKILL_CLOSE() ns.OnTradeSkill(false) end
+function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID) ns.OnCastDone(unit, spellID) end
 function handlers.PLAYER_REGEN_ENABLED() ns.ApplyWheelBinding() end
 function handlers.BAG_UPDATE_DELAYED() ns.UpdateUI() end
 function handlers.BANKFRAME_OPENED() ns.UpdateUI() end
@@ -347,6 +388,8 @@ local function Help()
 	ns.Print("  /crates scan  average the prices of every crate and material over %d seconds, ignoring outliers", ns.AVG_WINDOW)
 	ns.Print("  /crates scan full  every listing of every item (about a minute; also shift-click Scan)")
 	ns.Print("  /crates goal <favor>  cheapest way to that much Merchant's Favor, as a shopping list")
+	ns.Print("  /crates mine  the crates you own: fill each one, or sell it and get the Favor another way?")
+	ns.Print("  /crates fill [worth]  shopping list that fills every crate you own (worth: only where filling beats selling)")
 	ns.Print("  /crates top [n]  the n cheapest crates per Favor in chat")
 	ns.Print("  /crates buy  press BUY (same as the button / key binding)")
 	ns.Print("  /crates skip | cancel  skip the current item / drop the shopping list")
@@ -422,6 +465,11 @@ Slash = function(msg)
 	elseif cmd == "goal" or cmd == "plan" then
 		ns.PlanGoal(tonumber(rest))
 		if CheapCratesGoalEdit and tonumber(rest) then CheapCratesGoalEdit:SetText(tostring(math.floor(tonumber(rest)))) end
+	elseif cmd == "mine" then
+		db.view, ns.offset = "own", 0
+		ns.Show()
+	elseif cmd == "fill" then
+		ns.FillOwned(rest:lower() == "worth" and "worth" or "all")
 	elseif cmd == "top" then
 		Top(tonumber(rest) or 5)
 	elseif cmd == "buy" then

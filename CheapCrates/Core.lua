@@ -52,6 +52,7 @@ ns.DEFAULTS = {
 	sortDesc = false,
 	goal = nil,
 	history = {},
+	craftJobs = {},      -- what is left to craft: { { item, left }, ... } (Craft.lua)
 	pos = nil,
 	autoShow = false,    -- open by itself when the auction house opens (/crates autoshow on)
 	minimap = {},        -- minimap button: { hide = bool, angle = degrees }
@@ -374,6 +375,8 @@ local function Takes(L, fill)
 	return takes, crafts
 end
 
+ns.Takes = Takes
+
 -- cost of taking `takes` next from the ladders, nil when one of them cannot supply it
 local function PeekTakes(L, takes)
 	local total = 0
@@ -391,6 +394,7 @@ local function MoveTakes(L, takes, dir)
 		l.pos = l.pos + dir * t.qty
 	end
 end
+ns.MoveTakes = MoveTakes
 
 -------------------------------------------------------------------------------
 -- Ladders
@@ -681,6 +685,7 @@ local function NewLadderSet(useBags)
 	end
 	return L, set, have, bags
 end
+ns.NewLadderSet = NewLadderSet
 
 -- replays the chosen units on fresh ladders: per-unit cost, groups, totals and purchase list
 local function FinishPlan(units, useBags, target, short)

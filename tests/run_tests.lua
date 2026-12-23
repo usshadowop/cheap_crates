@@ -1463,6 +1463,133 @@ ns.ShowSettings()
 W.slash("windows close")
 check(not CheapCratesFrame:IsShown() and not CheapCratesSettings:IsShown(), "/crates windows close")
 
+print("== My crates: fill it, or sell it and get the Favor another way")
+ns.Show()
+W.professions = {}; ns.RefreshProfessions()
+Listings(); Rescan("full")
+W.bankCount = {}
+local function near(a, b) return a and math.abs(a - b) < 0.01 end
+local function own(id, opts) local r, s = ns.OwnedCrates(opts); for _, x in ipairs(r) do if x.crate.id == id then return x, s end end return nil, s end
+-- Herbs: sells for 4000 (3800 after the cut), 10 Briarthorn cost 400. Other way: Textiles 1000 + 20 Light Leather 2000 = 600 per Favor
+W.bagCount = { [HERBS] = 1 }
+local o, osum = own(HERBS)
+local u = o.units[1]
+check(near(u.sale, 3800) and u.fill.fill.item == BRIAR and u.fill.value == 400 and u.fill.buy == 400, "Herbs: sells for 3800 after the cut, cheapest fill 400")
+check(u.other.crate.id == TEXTILES and near(u.otherCost, 3000), "other way: 5 Favor from Textiles for 3000")
+check(u.verdict == "sell" and near(u.gain, 1200) and near(u.breakEven, 2600 / 0.95) and osum.sellN == 1, "4200 to fill against 3000: sell, better by 1200; break-even listing 2737")
+-- Textiles is itself the cheapest crate: fill it (2950 against Fabrics at 700 per Favor = 3500)
+W.bagCount = { [TEXTILES] = 1 }
+u = own(TEXTILES).units[1]
+check(u.other.crate.id == FABRICS and u.verdict == "fill" and near(u.gain, -550), "Textiles: fill, better by 550 (never compared with buying itself)")
+-- own materials count at what they would sell for, whatever the tick box says
+CheapCratesDB.useBags = false
+W.bagCount, W.bankCount = { [FABRICS] = 1 }, { [HIDE] = 2 }
+u = own(FABRICS).units[1]
+check(near(u.fill.value, 1900) and u.fill.buy == 0 and u.fill.own, "2 Cured Light Hide in the bank: nothing to buy, worth 1900 after the cut")
+W.bagCount, W.bankCount = { [EHERBS] = 1 }, {}
+o = own(EHERBS)
+check(o.levelBlocked and o.units[1].verdict == "sell" and own(EHERBS, { all = true }).fillN == 0, "a crate above your level: sell, and Fill all leaves it out")
+W.ah.listings[TEXTILES] = nil
+W.bagCount = { [JHERBS] = 1 }
+u = own(JHERBS).units[1]
+check(u.sale == nil and u.gain == nil and u.breakEven and u.verdict == "fill", "a crate nobody lists: no sale price, but a cheap fill still says fill")
+-- several of one kind: the price ladder climbs (3 hides at 1000, then 2000)
+W.bagCount = { [FABRICS] = 2 }
+o = own(FABRICS, { all = true })
+check(o.units[1].fill.value == 2000 and o.units[2].fill.value == 3000 and select(2, own(FABRICS, { all = true })).buy == 5000, "two crates: the second bundle costs more")
+
+print("== Fill all my crates")
+Listings(); Rescan("full")
+W.bagCount = { [HERBS] = 1, [TEXTILES] = 1, [EHERBS] = 1, [SILVERLEAF] = 5 }
+CheapCratesDB.view = "own"; ns.UpdateUI(true)
+check(ns.rows[1].data.text:find("You own 3 crates") and ns.rows[1].data.text:find("Fill all: 2 crates, 10 Favor"), "summary line: 3 owned, 2 can be filled")
+for i = 1, 14 do if ns.rows[i].data and ns.rows[i].data.kind == "own" then ns.rows[i]:GetScript("OnEnter")(ns.rows[i]) end end
+check(ns.legend:GetText():find("Sell") ~= nil and CheapCratesTabButton:IsShown(), "the tab has its button and its colour line; tooltips draw")
+Rescan() -- average prices only: the exact ones are read before the list is made
+ns.S.queue = nil
+click(CheapCratesTabButton)
+RunUntil(function() return ns.S.queue ~= nil end, 20)
+q = ns.S.queue
+local want = {}
+for _, st in ipairs(q and q.steps or {}) do want[st.itemID] = st.qty end
+check(q and #q.steps == 2 and want[SILVERLEAF] == 15 and want[LLEATHER] == 20, "one list: 15 Silverleaf (5 are yours) and 20 Light Leather, no crates")
+check(q.steps[1].budget + q.steps[2].budget == 300 + 2000, "at the exact prices")
+ns.CancelQueue()
+W.shift = true; CheapCratesDB.view = "own"; ns.UpdateUI(true); click(CheapCratesTabButton); W.shift = false
+RunUntil(function() return ns.S.queue ~= nil end, 20)
+q = ns.S.queue
+check(q and #q.steps == 1 and q.steps[1].itemID == LLEATHER, "shift-click: only the crate worth filling")
+ns.CancelQueue()
+CheapCratesDB.view = "own"; ns.UpdateUI(true)
+for i = 1, 14 do local d = ns.rows[i].data; if d and d.kind == "own" and d.own.crate.id == HERBS then
+	check(ns.rows[i].cols.actualper:GetText():find("Sell") and ns.rows[i].buy:GetText() == "Fill", "Herbs row: Sell, with a Fill button")
+	click(ns.rows[i].buy); break
+end end
+RunUntil(function() return ns.S.queue ~= nil end, 20)
+q = ns.S.queue
+check(q and #q.steps == 1 and q.steps[1].itemID == SILVERLEAF, "Fill on a row: that crate only")
+ns.CancelQueue()
+W.bagCount = {}; W.chat = {}
+W.slash("fill")
+check(lastChat("no Waylaid Crates") and ns.S.queue == nil, "/crates fill with no crates says so")
+
+print("== the Crafting tab")
+W.professions = { "Tailoring" }; ns.RefreshProfessions(); CheapCratesDB.useCrafting = true
+Listings(); W.ah.setCommodity(HIDE, {}); W.ah.setCommodity(LINEN, { { unitPrice = 10, quantity = 500 } }); Rescan("full")
+W.bagCount = { [FABRICS] = 1 }
+ns.FillOwned("all")
+RunUntil(function() return ns.S.queue ~= nil end, 20)
+q = ns.S.queue
+check(q and #q.steps == 1 and q.steps[1].itemID == LINEN and q.steps[1].qty == 40, "a crafted fill: the list buys 40 Linen Cloth")
+RunUntil(function() local st = ns.CurrentStep(); return st and st.status == "ready" and ns.ThrottleReady() end, 10)
+press(CheapCratesBuyButton)
+RunUntil(function() return ns.S.queue.finished end, 10)
+W.bagCount[LINEN] = 30
+ns.UpdateUI(true)
+local jobs = CheapCratesDB.craftJobs
+check(#jobs == 1 and jobs[1].item == BOLT and jobs[1].left == 20 and CheapCratesDB.view == "craft", "list finished: 20 bolts to craft, and the Crafting tab opens")
+local cr = ns.rows[1]
+check(cr.data.kind == "craft" and cr.buy:GetText() == "Craft" and cr.cols.fillc:GetText():find("15"), "the row: bags allow 15 of the 20")
+cr:GetScript("OnEnter")(cr)
+press(cr.buy)
+check(W.openLine == 197 and #W.crafted == 0, "first press opens Tailoring")
+press(cr.buy)
+check(#W.crafted == 1 and W.crafted[1].id == 2963 and W.crafted[1].n == 15, "second press crafts the 15 in one call")
+press(cr.buy)
+check(#W.crafted == 1, "a press during the batch does not break it")
+for _ = 1, 15 do W.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2963) end
+W.fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "cast", 2963)
+W.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 133)
+check(jobs[1].left == 5, "each cast is counted off; other casts are not")
+W.bagCount[LINEN] = 0; W.bankCount = { [LINEN] = 10 }; W.chat = {}
+press(cr.buy)
+check(#W.crafted == 1 and lastChat("10 in your bank"), "out of cloth: says where the rest is")
+W.bagCount[LINEN], W.bankCount = 10, {}
+press(cr.buy)
+for _ = 1, 5 do W.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2963) end
+ns.UpdateUI(true)
+check(#CheapCratesDB.craftJobs == 0 and lastChat("Fill your crates") and ns.rows[1].data.text:find("Nothing to craft"), "all made: the line goes and chat says to fill the crates")
+-- everything already in the bags: no purchase, straight to crafting
+W.bagCount = { [FABRICS] = 1, [LINEN] = 40 }
+ns.S.queue = nil
+ns.FillOwned("all"); RunUntil(function() return ns.S.queue ~= nil end, 20)
+ns.FillOwned("all"); W.run(1)
+check(#CheapCratesDB.craftJobs == 1 and CheapCratesDB.craftJobs[1].left == 20 and CheapCratesDB.view == "craft", "cloth already yours: straight to the Crafting tab, and planning twice does not double it")
+W.fire("PLAYER_LOGOUT")
+check(CheapCratesDB.view == "bags" and #CheapCratesDB.craftJobs == 1, "logout: the list is kept, the open tab is one an older build knows")
+CheapCratesDB.view = "craft"; ns.UpdateUI(true)
+click(CheapCratesTabButton)
+check(#CheapCratesDB.craftJobs == 0, "Clear list empties it")
+for _, v in ipairs({ "crates", "shop", "bags", "own", "craft" }) do
+	CheapCratesDB.view = v; ns.UpdateUI(true)
+	local longest = 0
+	for line in (ns.legend:GetText() .. "\n"):gmatch("(.-)\n") do longest = math.max(longest, #line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+	check(longest > 0 and longest <= 165, ("%s tab: colour line fits (%d characters)"):format(v, longest))
+end
+W.bagCount, W.bankCount, W.professions = {}, {}, {}; ns.RefreshProfessions()
+ns.S.queue = nil
+CheapCratesDB.view = "crates"
+
 print("== scan stops when the auction house closes")
 ns.Show()
 click(CheapCratesScanButton)

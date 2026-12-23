@@ -22,7 +22,19 @@ function GetProfessions()
 	for i = 1, math.min(#W.professions, 6) do t[i] = i end
 	return unpack(t)
 end
-function GetProfessionInfo(i) return W.professions[i] end
+W.skillLines = { Tailoring = 197, Mining = 186 }
+function GetProfessionInfo(i) return W.professions[i], nil, 1, 300, 0, 0, W.skillLines[W.professions[i]] end
+-- the profession window: W.recipes[recipeID] = { line, item }; only the open profession's recipes are listed
+W.recipes = { [2963] = { line = 197, item = 2996 }, [2657] = { line = 186, item = 2840 } }
+W.crafted = {}
+C_TradeSkillUI = {
+	OpenTradeSkill = function(line) W.openLine = line; W.fire("TRADE_SKILL_SHOW"); return true end,
+	GetAllRecipeIDs = function() local t = {}; for id, r in pairs(W.recipes) do if r.line == W.openLine then t[#t + 1] = id end end return t end,
+	GetRecipeInfo = function(id) return W.recipes[id] and { recipeID = id, learned = true } end,
+	GetRecipeSchematic = function(id) return W.recipes[id] and { outputItemID = W.recipes[id].item, quantityMin = 1 } or nil end,
+	CraftRecipe = function(id, n) W.crafted[#W.crafted + 1] = { id = id, n = n } end,
+}
+function UnitCastingInfo() return W.casting end
 function time() return 1700000000 + math.floor(W.now) end
 function date(fmt, t) return "d" end
 function GetMoney() return W.money or 100000000 end

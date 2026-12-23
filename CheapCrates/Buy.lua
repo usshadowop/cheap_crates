@@ -96,6 +96,7 @@ function ns.StartQueue(plan, title)
 	if #steps == 0 then
 		S.queue.finished = true
 		ns.Print("Nothing to buy: your bags already hold everything for this.")
+		if ns.AddCraftJobs(plan) then ns.db.view = "craft" end
 	else
 		local planned = 0
 		for _, st in ipairs(steps) do planned = planned + st.budget end
@@ -138,6 +139,7 @@ local function RebuildFills(q)
 		else
 			avail[cid] = 0
 			dropped = dropped + 1
+			u.dropped = true
 		end
 	end
 	if dropped == 0 then return end
@@ -177,9 +179,10 @@ local function Finish(q)
 	end
 	ns.Print("|cff00ff00Shopping list finished.|r Spent %s (planned %s).%s", ns.CoinsFull(q.spent), ns.CoinsFull(planned),
 		missed > 0 and (" %d item%s not bought (skipped or unavailable)."):format(missed, missed == 1 and " was" or "s were") or " Everything bought.")
-	if q.plan and q.plan.crafts and #q.plan.crafts > 0 then
-		ns.Print("Now use your profession:")
+	if ns.AddCraftJobs(q.plan) then
+		ns.Print("Now use your profession: the |cffffa500Crafting|r tab has a Craft button for each.")
 		ns.PrintCrafts(q.plan)
+		ns.db.view, ns.offset = "craft", 0
 	end
 	if q.plan and q.plan.target then
 		ns.Print("Fill the crates (right-click a crate with the bundle in your bags) and hand them in for Merchant's Favor.")

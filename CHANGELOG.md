@@ -3,9 +3,29 @@
 Newest first. Each version has a `Build:` link to the zip of that exact commit, so you can go back to any of them.
 Install: copy the unzipped `CheapCrates` folder into `G:\My Drive\Wow Add Ons` (replace the old one), then /reload.
 
-## 0.9.0 — Close all windows
+## 0.10.0 — My crates: fill or sell, Fill all, a Crafting tab, a colour key
 
 Build: newest on main, https://github.com/usshadowop/cheap_crates/archive/refs/heads/main.zip
+
+Everything here is new; nothing that was there works differently.
+
+- **My crates** (new tab, also `/crates mine`): every crate in your bags and bank, with **Fill** or **Sell**. It compares
+  filling the crate (its cheapest bundle, plus the sale you give up) with selling it and getting the same Favor from the
+  cheapest other crate. "Better by" is the difference; hover a row for the sum and the price at which selling wins. What
+  you own counts at its lowest listing less the 5% auction house cut.
+- **Fill all my crates** (button on that tab, also `/crates fill`): one shopping list with the cheapest bundle for every
+  crate you own, your own materials first. Shift-click (or `/crates fill worth`) takes only the crates marked Fill. The
+  Fill button on a row does that crate only. Crates above your level are left out. You still open each crate yourself.
+- **Crafting** (new tab): when a finished list has bundles to craft, the tab opens with what to make and how many your bags
+  allow. **Craft** opens the profession; press again to make them all. The list is saved, so you can go to a forge first.
+- **What the colours mean**: a key at the bottom of the window for the tab you are on (orange, white, green, blue, grey). The
+  window is 34 pixels taller for it.
+- Not tested in game (the fake client only). Watch: whether Craft opens the profession and starts the batch, and whether the
+  colour key fits its lines. Saved settings: one new list (`craftJobs`); older builds ignore it.
+
+## 0.9.0 — Close all windows
+
+Build: https://github.com/usshadowop/cheap_crates/archive/e1c1f1cd9bb0e86112033785f1b9b5066939ad82.zip
 
 - **Close all** (your ask of 2026-12-23; shared standard S29): a gold X on the window's title bar, left of the gold
   Minimize all button. One click closes every open Cheap Crates window, this one too, exactly as Escape does, so a

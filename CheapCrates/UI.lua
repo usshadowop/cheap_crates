@@ -2,11 +2,12 @@
 	Cheap Crates - the window.
 
 	  [Scan]  status                    [x] Use bags + bank  [ ] Best fill only  [x] Scroll = BUY  [x] Include crafting
-	  [Crates] [Shopping list]                                        Merchant's Favor: 123
+	  [Crates] [Shopping list] [Bags & bank] [My crates] [Crafting]                              Merchant's Favor: 123
 	  Crate             Fill with         Crate    Fill    Total  Favor  Per Favor  Actual  Act/Favor
 	  ...rows (Buy button on each)...
 	  Favor needed: [ 200 ] [Plan]   summary of the cheapest plan
 	  [ BUY 20 Silverleaf ] [Skip] [Cancel]   current step
+	  what the colours on this tab mean
 ]]
 
 local _, ns = ...
@@ -16,7 +17,7 @@ local W = 912
 local ROW_H = 18
 local ROWS = 14
 local ROW_Y = -98
-local H = 432
+local H = 466
 
 local COLS = {
 	{ key = "name", x = 10, w = 184, align = "LEFT" },
@@ -33,6 +34,21 @@ local HEADERS = {
 	crates = { name = "Crate", fill = "Fill with (any one)", crate = "Crate", fillc = "Fill", total = "Total", favor = "Favor", per = "Per Favor", actual = "Actual", actualper = "Act/Favor" },
 	shop = { name = "Item", fill = "Buy", crate = "Owned", fillc = "", total = "Planned", favor = "Status", per = "Paid" },
 	bags = { name = "Crate", fill = "Fill materials (bags + bank)", crate = "Crates", fillc = "Bundles", total = "Can fill", favor = "Favor", per = "Missing" },
+	own = { name = "Crate you own", fill = "Cheapest fill", crate = "Sells for", fillc = "Fill cost", total = "Other way", favor = "Favor", per = "Fill/Favor", actual = "Better by", actualper = "Do" },
+	craft = { name = "Craft", fill = "From", crate = "To make", fillc = "Bags allow", total = "", favor = "", per = "Skill" },
+}
+-- the line at the bottom of the window: what the colours on each tab mean
+local WHITE, ORANGE, GREEN, BLUE, GREY, RED, YELLOW = "|cffffffff", "|cffffa500", "|cff00ff00", "|cff66ccff", "|cff888888", "|cffff4444", "|cffffff00"
+local LEGEND = {
+	crates = WHITE .. "White|r price: you buy all of it.  " .. ORANGE .. "Orange|r price (Actual): includes items you own, at what they would sell for.  "
+		.. ORANGE .. "(craft)|r you make the fill from base materials.\n"
+		.. GREEN .. "Green|r name: cheapest per Favor.  " .. GREEN .. "bags|r / " .. BLUE .. "bank|r you have it there.  " .. GREEN .. "(2)|r crates your materials fill.  "
+		.. GREY .. "Grey|r above your level.  " .. RED .. "none|r not listed.  ~ estimate.",
+	own = GREEN .. "Fill|r cheaper to fill this crate.  " .. YELLOW .. "Sell|r cheaper to sell it and get the Favor from the Other way (hover a row to see which crate).\n"
+		.. ORANGE .. "Orange|r cost: uses materials you own, at what they would sell for.  " .. WHITE .. "White|r cost: you buy all of it.  " .. ORANGE .. "(craft)|r made from base materials.  ~ estimate.",
+	bags = GREEN .. "Green|r name: you can fill at least one.  " .. GREY .. "Grey|r not a full bundle yet, or above your level.  " .. BLUE .. "*|r some of it is in your bank.  " .. ORANGE .. "(craft)|r has to be crafted first.",
+	shop = ORANGE .. "(craft)|r you make the fill from base materials.  " .. BLUE .. "Blue|r take it out of your bank.  " .. GREEN .. "ready|r press BUY.  " .. YELLOW .. "price!|r above the estimate: click BUY to review.",
+	craft = GREEN .. "Green|r your bags hold the materials for all of them.  " .. YELLOW .. "Yellow|r for some.  " .. RED .. "Red|r for none.",
 }
 local SORTABLE = { name = "name", total = "total", favor = "favor", per = "per", actual = "actual", actualper = "actualPer" }
 
@@ -335,14 +351,32 @@ end
 local cratesTab = Tab("Crates", "crates", 10, 80)
 local shopTab = Tab("Shopping list", "shop", 92, 116)
 local bagsTab = Tab("Bags & bank", "bags", 210, 112)
+local ownTab = Tab("My crates", "own", 324, 100)
+local craftTab = Tab("Crafting", "craft", 426, 96)
 Tip(bagsTab, "How many crates you can fill with the crates and fill materials in your bags and bank (and how many right now: filling needs the items in your bags).")
+
+Tip(ownTab, "The crates you already own: is it cheaper to fill each one, or to sell it and get the same Favor from another crate?")
+Tip(craftTab, "What is left to craft for your crates. Filled in when a shopping list that crafts its bundles is finished; each line has a Craft button.")
+
+-- the button right of the tabs: Fill all on My crates, Clear on Crafting
+local tabBtn = CreateFrame("Button", "CheapCratesTabButton", frame, "UIPanelButtonTemplate")
+tabBtn:SetSize(120, 20)
+tabBtn:SetPoint("LEFT", craftTab, "RIGHT", 10, 0)
+tabBtn:SetScript("OnClick", function()
+	if ns.db.view == "own" then ns.FillOwned(IsShiftKeyDown() and "worth" or "all")
+	elseif ns.db.view == "craft" then ns.ClearCraftJobs() end
+end)
+Tip(tabBtn, function()
+	if ns.db.view == "craft" then return "Empty this list. Nothing in your bags is touched." end
+	return "Click: a shopping list with the cheapest bundle for every crate you own (bags and bank), using materials you already have first. Then press BUY once per item.\n\nShift-click: only the crates marked Fill, where filling beats selling."
+end)
 
 local favorText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 favorText:SetPoint("TOPRIGHT", -14, -62)
 favorText:SetJustifyH("RIGHT")
 
 local viewHint = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-viewHint:SetPoint("LEFT", bagsTab, "RIGHT", 10, 0)
+viewHint:SetPoint("LEFT", craftTab, "RIGHT", 10, 0)
 viewHint:SetWidth(214)
 viewHint:SetJustifyH("LEFT")
 
@@ -385,6 +419,62 @@ end
 
 local rows = {}
 ns.rows = rows
+
+local function FillText(f)
+	return ("%d %s"):format(f.fill.qty, ns.ItemName(f.fill.item)) .. (f.fill.recipe and (" " .. ns.CRAFT_TAG) or "")
+end
+
+-- My crates tab: the sum behind Fill or Sell, for one crate
+local function OwnTooltip(o)
+	local u, c = o.units[1], o.crate
+	local function pair(a, b, r, g, bl) GameTooltip:AddDoubleLine(a, b, 0.8, 0.8, 0.8, r or 1, g or 1, bl or 1) end
+	GameTooltip:AddLine(c.name)
+	pair("You own", OwnedText(o.count - o.bank, o.bank))
+	pair("Merchant's Favor each", tostring(o.favor) .. (ns.FavorIsEstimate(c) and " (estimated)" or ""))
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine("Fill it", 0.3, 1, 0.3)
+	if u.fill then
+		pair("  " .. FillText(u.fill), ns.CoinsFull(u.fill.value))
+		if u.fill.own then pair("  of that, gold you spend", ns.CoinsFull(u.fill.buy)) end
+	else
+		pair("  Fill", u.unscanned and "not scanned" or "none listed")
+	end
+	pair("  The sale you give up", u.sale and ns.CoinsFull(u.sale) or "none listed: no price")
+	if u.fill and u.sale then pair("  Fill it: total", ns.CoinsFull(u.fill.value + u.sale), 0.3, 1, 0.3) end
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine("Sell it, get the Favor another way", 1, 1, 0.3)
+	if u.other then
+		pair("  Cheapest other crate", u.other.crate.short)
+		pair("  filled with", FillText(u.other.fill))
+		pair("  crate + fill", ("%s for %d Favor"):format(ns.CoinsFull(u.other.cost + u.other.fill.value), u.other.favor))
+		pair(("  The same %d Favor"):format(o.favor), ns.CoinsFull(u.otherCost), 1, 1, 0.3)
+	else
+		pair("  Other crates", "none priced")
+	end
+	GameTooltip:AddLine(" ")
+	if o.levelBlocked then GameTooltip:AddLine(("You need level %d to fill this crate."):format(c.level), 1, 0.4, 0.4, true)
+	elseif u.gain then
+		GameTooltip:AddLine(("%s is better by %s."):format(u.gain > 0 and "Selling" or "Filling", ns.CoinsFull(math.abs(u.gain))), 1, 0.82, 0, true)
+	end
+	if u.breakEven and not o.levelBlocked then
+		if u.breakEven > 0 then GameTooltip:AddLine(("Selling wins when this crate lists above %s."):format(ns.CoinsFull(u.breakEven)), 1, 1, 1, true)
+		else GameTooltip:AddLine("The fill alone costs more than the other way: do not fill it at any crate price.", 1, 1, 1, true) end
+	end
+	if o.count > 1 and o.fillN > 0 and o.sellN > 0 then
+		GameTooltip:AddLine(("Of your %d: fill %d, sell %d (each further bundle costs more). The figures are for the first."):format(o.count, o.fillN, o.sellN), 1, 1, 1, true)
+	end
+	GameTooltip:AddLine(("What you own counts at its lowest listing less the %d%% auction house cut. A crate that does not sell also loses its deposit."):format(ns.AH_CUT * 100), 0.7, 0.7, 0.7, true)
+end
+
+local function CraftTooltip(j)
+	local r = ns.RECIPES[j.item]
+	GameTooltip:AddLine(ns.ItemName(j.item))
+	for _, m in ipairs(r.mats) do
+		local bags, bank = ns.ItemCounts(m.item)
+		GameTooltip:AddDoubleLine(("%d %s"):format(m.qty * j.left, ns.ItemName(m.item)), OwnedText(bags, bank), 1, 1, 1, 1, 1, 1)
+	end
+	GameTooltip:AddLine(("Craft opens %s when its window is closed; press again to make them all.%s"):format(r.prof, r.prof == "Mining" and " Smelting needs a forge nearby." or ""), 0.7, 0.7, 0.7, true)
+end
 
 local function RowTooltip(row)
 	local d = row.data
@@ -527,6 +617,10 @@ local function RowTooltip(row)
 		elseif b.spareCrates > 0 then
 			GameTooltip:AddLine(("%d crate%s without a bundle: Buy gets the cheapest bundle for each."):format(b.spareCrates, b.spareCrates == 1 and "" or "s"), 0.7, 0.7, 0.7, true)
 		end
+	elseif d.kind == "own" then
+		OwnTooltip(d.own)
+	elseif d.kind == "craft" then
+		CraftTooltip(d.job)
 	else
 		GameTooltip:Hide()
 		return
@@ -553,13 +647,15 @@ local function GetRow(i)
 		row.cols[col.key] = fs
 	end
 	row.buy = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-	row.buy:SetSize(40, 16)
+	row.buy:SetSize(44, 16)
 	row.buy:SetPoint("RIGHT", -2, 0)
 	row.buy:SetText("Buy")
 	row.buy:SetScript("OnClick", function(self)
 		local d = self:GetParent().data
 		if d and d.kind == "combo" then ns.BuyCombo(d.combo)
-		elseif d and d.kind == "bag" then ns.BuyMissing(d.bag) end
+		elseif d and d.kind == "bag" then ns.BuyMissing(d.bag)
+		elseif d and d.kind == "own" then ns.FillOwned(d.own.crate.id)
+		elseif d and d.kind == "craft" then ns.CraftPress(d.job.item) end
 	end)
 	row:SetScript("OnEnter", RowTooltip)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -658,6 +754,12 @@ glow:SetPoint("TOPLEFT", buyBtn, "TOPLEFT", -4, 4)
 glow:SetPoint("BOTTOMRIGHT", buyBtn, "BOTTOMRIGHT", 4, -4)
 glow:SetColorTexture(0, 0.8, 0, 0.35)
 glow:Hide()
+
+local legend = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+legend:SetPoint("TOPLEFT", 12, -428)
+legend:SetWidth(W - 24)
+legend:SetJustifyH("LEFT")
+ns.legend = legend
 
 -------------------------------------------------------------------------------
 -- Scroll wheel = BUY
@@ -780,6 +882,21 @@ local function BuildData()
 		data[1] = { kind = "text", text = text }
 		for _, r in ipairs(rows) do data[#data + 1] = { kind = "bag", bag = r } end
 		if #rows > 0 then data[#data + 1] = { kind = "text", text = "|cff66ccff* some in your bank|r  |cff888888(take them out to fill: filling needs the items in your bags)|r" } end
+	elseif ns.db.view == "own" then
+		local rows, sum = ns.OwnedCrates()
+		if sum.count == 0 then
+			data[1] = { kind = "text", text = "|cff888888No Waylaid Crates in your bags or bank.|r" }
+			return data
+		end
+		local _, all = ns.OwnedCrates({ all = true })
+		local text = ("|cffffd100You own %d crate%s:|r |cff00ff00fill %d|r, |cffffff00sell %d|r"):format(sum.count, sum.count == 1 and "" or "s", sum.fillN, sum.sellN)
+		if sum.unknown > 0 then text = text .. (", |cff888888%d not priced (scan first)|r"):format(sum.unknown) end
+		if all.fillN > 0 then text = text .. ("   |cffaaaaaaFill all: %d crate%s, %d Favor, about %s to buy|r"):format(all.fillN, all.fillN == 1 and "" or "s", all.favor, ns.Coins(all.buy)) end
+		data[1] = { kind = "text", text = text }
+		for _, r in ipairs(rows) do data[#data + 1] = { kind = "own", own = r } end
+	elseif ns.db.view == "craft" then
+		for _, j in ipairs(ns.CraftJobs()) do data[#data + 1] = { kind = "craft", job = j } end
+		if #data == 0 then data[1] = { kind = "text", text = "|cff888888Nothing to craft. When a shopping list buys base materials for a bundle, what to craft shows up here.|r" } end
 	else
 		local q = S.queue
 		if not q then
@@ -816,14 +933,53 @@ local STATUS = {
 	skipped = "|cff888888skipped|r", failed = "|cffff4444failed|r",
 }
 
+local function DrawOwn(c, o)
+	local u = o.units[1]
+	c.name:SetText((o.levelBlocked and "|cff888888" or "|cffffffff") .. o.crate.short .. "|r" .. (o.count > 1 and (" x" .. o.count) or "") .. (o.bank > 0 and "|cff66ccff*|r" or ""))
+	c.crate:SetText(u.sale and ns.Coins(u.sale) or "|cffff4444none|r")
+	if u.fill then
+		c.fill:SetText(FillText(u.fill))
+		c.fillc:SetText((u.fill.est and "~" or "") .. ns.Coins(u.fill.value))
+		if u.fill.own then c.fillc:SetTextColor(1, 0.65, 0) end
+		if u.sale then c.per:SetText(ns.Coins((u.fill.value + u.sale) / math.max(1, o.favor))) end
+	else
+		c.fillc:SetText(u.unscanned and "|cff888888?|r" or "|cffff4444none|r")
+	end
+	c.total:SetText(u.otherCost and ns.Coins(u.otherCost) or "-")
+	c.favor:SetText(tostring(o.favor))
+	c.actual:SetText(u.gain and not o.levelBlocked and ns.Coins(math.abs(u.gain)) or "-")
+	local verdict
+	if o.fillN > 0 and o.sellN > 0 then verdict = ("|cff00ff00Fill %d|r/|cffffff00%d|r"):format(o.fillN, o.sellN)
+	elseif o.fillN > 0 then verdict = "|cff00ff00Fill|r"
+	elseif o.sellN > 0 then verdict = "|cffffff00Sell|r"
+	else verdict = "|cff888888?|r" end
+	c.actualper:SetText(verdict)
+end
+
+local function DrawCraft(c, j)
+	local r = ns.RECIPES[j.item]
+	local can = ns.CraftsInBags(r)
+	local mats = {}
+	for _, m in ipairs(r.mats) do mats[#mats + 1] = ("%d %s"):format(m.qty * j.left, ns.ItemName(m.item)) end
+	c.name:SetText(ns.ItemName(j.item))
+	c.fill:SetText(table.concat(mats, ", "))
+	c.crate:SetText(tostring(j.left))
+	c.fillc:SetText((can >= j.left and "|cff00ff00" or can > 0 and "|cffffff00" or "|cffff4444") .. math.min(can, j.left) .. "|r")
+	c.per:SetText(r.prof)
+end
+
+local ROW_BUTTON = { own = "Fill", craft = "Craft" } -- every other row's button says Buy
+
 local function DrawRow(row, d)
 	row.data = d
 	local c = row.cols
 	for _, col in ipairs(COLS) do c[col.key]:SetText(""); c[col.key]:SetWidth(col.w) end
+	c.fillc:SetTextColor(1, 1, 1)
 	c.actual:SetTextColor(1, 1, 1)
 	c.actualper:SetTextColor(1, 1, 1)
 	row.bg:SetColorTexture(0, 0, 0, 0)
 	row.buy:Hide()
+	row.buy:SetText(ROW_BUTTON[d.kind] or "Buy")
 	if d.kind == "combo" then
 		local r = d.combo
 		local nameColor = r.levelBlocked and "|cff888888" or (r.cheapest and "|cff00ff00" or "|cffffffff")
@@ -885,6 +1041,15 @@ local function DrawRow(row, d)
 		row.buy:SetShown(true)
 		row.buy:SetEnabled(not b.levelBlocked and (b.spareBundles > 0 or b.spareCrates > 0))
 		if b.can > 0 then row.bg:SetColorTexture(0, 0.6, 0, 0.12) end
+	elseif d.kind == "own" then
+		DrawOwn(c, d.own)
+		row.buy:SetShown(true)
+		row.buy:SetEnabled(not d.own.levelBlocked and d.own.units[1].fill ~= nil)
+		if d.own.fillN > 0 then row.bg:SetColorTexture(0, 0.6, 0, 0.12) end
+	elseif d.kind == "craft" then
+		DrawCraft(c, d.job)
+		row.buy:SetShown(true)
+		row.buy:SetEnabled(true)
 	elseif d.kind == "step" then
 		local st = d.step
 		local crate = ns.CRATE_BY_ID[st.itemID]
@@ -917,6 +1082,19 @@ local function Draw()
 	cratesTab:SetEnabled(view ~= "crates")
 	shopTab:SetEnabled(view ~= "shop")
 	bagsTab:SetEnabled(view ~= "bags")
+	ownTab:SetEnabled(view ~= "own")
+	craftTab:SetEnabled(view ~= "craft")
+	local owned, jobs = 0, #ns.CraftJobs()
+	for _, c in ipairs(ns.CRATES) do
+		local bags, bank = ns.ItemCounts(c.id)
+		owned = owned + bags + bank
+	end
+	ownTab:SetText(owned > 0 and ("My crates (%d)"):format(owned) or "My crates")
+	craftTab:SetText(jobs > 0 and ("Crafting (%d)"):format(jobs) or "Crafting")
+	tabBtn:SetShown(view == "own" or view == "craft")
+	tabBtn:SetText(view == "craft" and "Clear list" or "Fill all my crates")
+	tabBtn:SetEnabled(view == "own" and owned > 0 or view == "craft" and jobs > 0)
+	legend:SetText(LEGEND[view] or "")
 	local _, bagSum = ns.BagFill()
 	bagsTab:SetText(bagSum.can > 0 and ("Bags & bank (%d)"):format(bagSum.can) or "Bags & bank")
 	bagsCheck.label:SetText(db.useBank == false and "Use bag items" or "Use bags + bank")
@@ -944,6 +1122,8 @@ local function Draw()
 		viewHint:SetText(ns.db.bestOnly and "Cheapest bundle per crate" or "Every crate + bundle, cheapest per Favor first")
 	elseif view == "bags" then
 		viewHint:SetText("Buy gets what is missing to pair them up")
+	elseif view == "own" or view == "craft" then
+		viewHint:SetText("") -- the button is there
 	else
 		viewHint:SetText(q and q.title or "")
 	end

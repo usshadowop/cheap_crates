@@ -1,5 +1,10 @@
 # Where the last chat left off
 
+23 Dec 2026, 0.10.0: My crates tab (fill or sell), Fill all, Crafting tab, colour key. Not yet seen in game: the Craft button
+(opening the profession, the batch, the countdown), the colour key's line lengths, whether a picked-up crate can be
+sold at all (assumed yes, since crates are listed). Not built: filling the crates themselves from a button (using an item
+needs a secure button; which bundle the game takes when you hold several is unknown).
+
 18 Dec 2026, 0.8.0: Cheap Crates adopted every standard in `wow_addon_notes/STANDARDS.md` up to S22 (the owner chose
 "adopt all"). Not yet seen in game: the settings window and the Options > AddOns page, the cog art, minimize and
 Minimize all, the scrolling settings list. The owner's first in-game report on those is the next thing to act on.
