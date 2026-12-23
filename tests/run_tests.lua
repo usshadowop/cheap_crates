@@ -1553,11 +1553,36 @@ for _, st in ipairs(q and q.steps or {}) do want[st.itemID] = st.qty end
 check(q and #q.steps == 2 and want[BRIAR] == 10 and want[HIDE] == 4, "one list with the fills for the ticked crates only")
 check(next(ns.S.ticked) == nil, "ticks cleared once the list is made")
 ns.CancelQueue()
+-- Sell boxes: Item Sniper's own tick
+CheapCratesDB.view = "own"; ns.UpdateUI(true)
+check(not select(2, tickOf(HERBS)).sell:IsShown(), "no Sell box without Item Sniper")
+local auto = {}
+ItemSniper = { Flip = { db = function() return { autoItems = auto } end },
+	AutoPost = { on = function() return false end, pick = function(id, on, name) if on and id ~= FABRICS then auto[id] = { name = name } else auto[id] = nil end return on end } }
+ns.UpdateUI(true); W.chat = {}
+local function sellIt(id, on) local _, r = tickOf(id); r.sell:SetChecked(on); click(r.sell) end
+tickIt(HERBS, true)
+sellIt(HERBS, true); sellIt(EHERBS, true)
+check(auto[HERBS] and auto[HERBS].name:find("Apprentice Herbs") and auto[EHERBS] and lastChat("Auto post is off"), "Sell puts the crate on Item Sniper's list (also one above your level)")
+check(ns.S.ticked[HERBS] == nil and select(2, tickOf(HERBS)).sell:GetChecked(), "ticked to sell: no longer ticked to fill")
+sellIt(FABRICS, true)
+check(not select(2, tickOf(FABRICS)).sell:GetChecked(), "refused by Item Sniper (always keep): the box stays empty")
+ns.FillOwned("all"); RunUntil(function() return ns.S.queue ~= nil end, 20)
+want = {}
+for _, st in ipairs(ns.S.queue.steps) do want[st.itemID] = st.qty end
+check(want[BRIAR] == nil and want[SILVERLEAF] == nil and want[HIDE] == 4, "Fill all leaves out the crate ticked to sell")
+ns.CancelQueue()
+CheapCratesDB.view = "own"; ns.UpdateUI(true)
+tickIt(HERBS, true)
+check(auto[HERBS] == nil and ns.S.ticked[HERBS], "ticked to fill: off the sell list")
+sellIt(EHERBS, false)
+check(next(auto) == nil, "unticking Sell takes it off")
+ItemSniper = nil; ns.S.ticked = {}
 CheapCratesDB.view = "bags"; ns.UpdateUI(true)
 check(not ns.rows[2].tick:IsShown(), "no boxes on the other tabs")
 W.bagCount = {}; W.chat = {}
 W.slash("fill")
-check(lastChat("no Waylaid Crates") and ns.S.queue == nil, "/crates fill with no crates says so")
+check(lastChat("No Waylaid Crates to fill") and ns.S.queue == nil, "/crates fill with no crates says so")
 
 print("== the Crafting tab")
 W.professions = { "Tailoring" }; ns.RefreshProfessions(); CheapCratesDB.useCrafting = true

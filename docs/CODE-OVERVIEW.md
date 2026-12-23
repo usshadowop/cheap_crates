@@ -6,7 +6,7 @@ The `.toc` loads these in order; each file gets `(addonName, ns)`.
 |---|---|
 | `Data.lua` | Every Waylaid Crate (30) and its fill bundles (96), item names, Favor per tier. |
 | `Core.lua` | Saved-setting defaults (`ns.DEFAULTS`), `ns.Print` / `ns.Say` / `ns.Ask` and `ns.Awake` (asleep with the window closed, S20), price ladders, combos, the Favor planner, bag and bank counts. |
-| `Owned.lua` | My crates tab: `ns.OwnedCrates` (fill or sell each crate you own, on one shared set of ladders) and `ns.OwnedFillUnits` for Fill all. |
+| `Owned.lua` | My crates tab: `ns.OwnedCrates` (fill or sell each crate you own, on one shared set of ladders) and `ns.OwnedFillUnits` for Fill all. `ns.SetSell` / `ns.OnSellList`: the Sell tick, on Item Sniper's sell list. |
 | `Pause.lua` | The Pause switch: `ns.paused`, `ns.PAUSE_OK`, `ns.SetPaused`, `/crates pause`. |
 | `Scan.lua` | The 35-second average scan (lowest prices, outliers dropped) and full scans; `ns.ScanPump` sends nothing while asleep. |
 | `Buy.lua` | The shopping list, BUY presses (button, key, wheel, the price pop-up), price checks, commodity quotes, `ns.BuyPump`. |

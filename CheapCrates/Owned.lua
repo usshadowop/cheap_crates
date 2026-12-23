@@ -60,7 +60,43 @@ local function Unscanned(crate)
 	return false
 end
 
--- opts.all: every crate is filled, whatever the verdict (Fill all); opts.only: just these crates, { [crate ID] = true }.
+-------------------------------------------------------------------------------
+-- Item Sniper's sell list (optional): the Sell tick on My crates is Item Sniper's own Bags tick for auto post,
+-- ItemSniper.AutoPost.pick and ItemSniper.Flip.db().autoItems (ADDON-MAP.md section 3 in wow_addon_notes)
+-------------------------------------------------------------------------------
+
+local function Sniper()
+	local IS = rawget(_G, "ItemSniper")
+	if type(IS) ~= "table" or not (IS.AutoPost and IS.AutoPost.pick and IS.Flip and IS.Flip.db) then return nil end
+	local ok, f = pcall(IS.Flip.db)
+	if not ok or type(f) ~= "table" or type(f.autoItems) ~= "table" then return nil end
+	return IS, f.autoItems
+end
+
+function ns.CanSell() return Sniper() ~= nil end
+
+function ns.OnSellList(id)
+	local IS, items = Sniper()
+	return IS ~= nil and items[id] ~= nil
+end
+
+-- puts a crate on Item Sniper's sell list or takes it off; a crate is ticked to fill or to sell, never both
+function ns.SetSell(id, on)
+	local IS, items = Sniper()
+	if not IS or (items[id] ~= nil) == on then return end
+	local _, link = ns.ItemInfo(id)
+	IS.AutoPost.pick(id, on, ns.ItemName(id), link)
+	if IS.Sell and IS.Sell.refresh then IS.Sell.refresh() end
+	if not on then
+		ns.Print("%s taken off Item Sniper's sell list.", ns.ItemName(id))
+	elseif items[id] then -- (nil: Item Sniper refused it, an item you always keep; it says so itself)
+		ns.S.ticked[id] = nil
+		ns.Print("%s is on Item Sniper's sell list (its Bags tab, ticked).%s", ns.ItemName(id),
+			IS.AutoPost.on and not IS.AutoPost.on() and " Auto post is off there: tick it, or post from the row." or "")
+	end
+end
+
+-- opts.all: every crate is filled, whatever the verdict (Fill all; the ones on the sell list are left out); opts.only: just these crates, { [crate ID] = true }.
 -- Returns rows, sum.
 -- row: { crate, count, bank, favor, levelBlocked, units = { unit, ... }, fillN, sellN }
 -- unit: { fill, sale, other = { crate, fill, per }, otherCost, gain, breakEven, verdict }
@@ -108,7 +144,7 @@ function ns.OwnedCrates(opts)
 	for _, c in ipairs(ns.CRATES) do
 		local bags, bank = ns.ItemCounts(c.id)
 		local count = bags + bank
-		if count > 0 and (not opts.only or opts.only[c.id]) then
+		if count > 0 and (not opts.only or opts.only[c.id]) and not (opts.all and not opts.only and ns.OnSellList(c.id)) then
 			local row = { crate = c, count = count, bank = bank, favor = ns.FavorFor(c), levelBlocked = ns.LevelBlocked(c), units = {}, fillN = 0, sellN = 0 }
 			local lowest = L(c.id):Floor()
 			local sale = lowest and lowest * (1 - ns.AH_CUT)
@@ -175,7 +211,7 @@ function ns.OwnedFillUnits(which)
 	local units = {}
 	for _, row in ipairs(rows) do
 		for _, u in ipairs(row.units) do
-			if u.verdict == "fill" then units[#units + 1] = { crate = row.crate, fill = u.fill.fill } end
+			if u.verdict == "fill" and (which ~= "worth" or not ns.OnSellList(row.crate.id)) then units[#units + 1] = { crate = row.crate, fill = u.fill.fill } end
 		end
 	end
 	return units, sum.unknown

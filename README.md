@@ -120,7 +120,7 @@ Merchant's Favor, how many crates your bags and bank can fill, and any shopping 
 6. The **My crates** tab lists the crates you already own and says **Fill** or **Sell** for each: filling costs the cheapest
    bundle plus the sale you give up; selling means getting the same Favor from the cheapest other crate. Hover a row for
    the sum. **Fill all my crates** makes one shopping list for all of them (shift-click: only the ones marked Fill). Tick some crates first and
-   the button fills just those.
+   the button fills just those. **Sell** ticks put a crate on Item Sniper's sell list.
 7. The **Crafting** tab lists what to craft after a shopping list that buys base materials. **Craft** opens the
    profession, and a second press makes as many as your bags allow.
 

@@ -3,9 +3,20 @@
 Newest first. Each version has a `Build:` link to the zip of that exact commit, so you can go back to any of them.
 Install: copy the unzipped `CheapCrates` folder into `G:\My Drive\Wow Add Ons` (replace the old one), then /reload.
 
-## 0.11.0 — Tick the crates to fill
+## 0.12.0 — Tick crates to sell in Item Sniper
 
 Build: newest on main, https://github.com/usshadowop/cheap_crates/archive/refs/heads/main.zip
+
+- **Sell tick on My crates**, next to the Fill tick: puts that crate on Item Sniper's sell list at once (the same tick as
+  in the Bags tab of its selling window); untick to take it off. Item Sniper prices and posts it by its own rules. It
+  covers every crate of that kind in your bags; crates in your bank have to be taken out first.
+- A crate is ticked to fill or to sell, not both. **Fill all my crates** leaves out the ones ticked to sell.
+- The Sell box shows only when Item Sniper is loaded. Item Sniper itself is not changed.
+- Not tested in game. Saved settings unchanged.
+
+## 0.11.0 — Tick the crates to fill
+
+Build: https://github.com/usshadowop/cheap_crates/archive/5d45d2797fcd3b9f9052e7849a895fba6aaf2a57.zip
 
 - **Tick boxes on My crates:** tick the crates you want, then press **Fill ticked (n)** by the tabs: the cheapest bundles for
   all of them go on one shopping list. The line above the list shows what the ticked crates cost to fill. A tick covers

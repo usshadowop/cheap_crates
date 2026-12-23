@@ -110,7 +110,7 @@ function ns.FillOwned(which, exact)
 		if left > 0 then
 			ns.Print("None of your crates can be filled: no bundle is priced (scan the auction house first), or they are above your level.")
 		else
-			ns.Print(which == "worth" and "No crate of yours is worth filling at these prices." or "You have no Waylaid Crates in your bags or bank.")
+			ns.Print(which == "worth" and "No crate of yours is worth filling at these prices." or "No Waylaid Crates to fill in your bags or bank (the ones ticked to sell are left out).")
 		end
 		return
 	end
@@ -129,7 +129,10 @@ function ns.FillOwned(which, exact)
 	local oneKind = type(which) == "table" and next(which, next(which)) == nil
 	local title = oneKind and ("Fill %d x %s"):format(#units, units[1].crate.short)
 		or ("Fill %d of my crates (%d Favor)"):format(#units, plan.favor)
-	if ns.StartQueue(plan, title) then S.ticked = {} end
+	if ns.StartQueue(plan, title) then
+		if type(which) == "table" then for id in pairs(which) do ns.SetSell(id, false) end end -- filled, so not sold
+		S.ticked = {}
+	end
 	PrintFromBank(plan)
 	ns.PrintCrafts(plan)
 	ns.offset = 0

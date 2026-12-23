@@ -34,7 +34,7 @@ local HEADERS = {
 	crates = { name = "Crate", fill = "Fill with (any one)", crate = "Crate", fillc = "Fill", total = "Total", favor = "Favor", per = "Per Favor", actual = "Actual", actualper = "Act/Favor" },
 	shop = { name = "Item", fill = "Buy", crate = "Owned", fillc = "", total = "Planned", favor = "Status", per = "Paid" },
 	bags = { name = "Crate", fill = "Fill materials (bags + bank)", crate = "Crates", fillc = "Bundles", total = "Can fill", favor = "Favor", per = "Missing" },
-	own = { name = "Crate you own", fill = "Cheapest fill", crate = "Sells for", fillc = "Fill cost", total = "Other way", favor = "Favor", per = "Act/Favor", actual = "Better by", actualper = "Do" },
+	own = { name = "Fill Sell  Crate you own", fill = "Cheapest fill", crate = "Sells for", fillc = "Fill cost", total = "Other way", favor = "Favor", per = "Act/Favor", actual = "Better by", actualper = "Do" },
 	craft = { name = "Craft", fill = "From", crate = "To make", fillc = "Bags allow", total = "", favor = "", per = "Skill" },
 }
 -- the line at the bottom of the window: what the colours on each tab mean
@@ -677,11 +677,25 @@ local function GetRow(i)
 	row.tick:SetPoint("LEFT", 0, 0)
 	row.tick:SetScript("OnClick", function(self)
 		local d = self:GetParent().data
-		if d and d.kind == "own" then S.ticked[d.own.crate.id] = self:GetChecked() and true or nil end
+		if d and d.kind == "own" then
+			local on = self:GetChecked() and true or nil
+			S.ticked[d.own.crate.id] = on
+			if on then ns.SetSell(d.own.crate.id, false) end
+		end
 		ns.UpdateUI(true)
 	end)
 	Tip(row.tick, "Tick the crates you want to fill, then press Fill ticked. All of this kind that you own are filled.")
 	row.tick:Hide()
+	row.sell = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+	row.sell:SetSize(18, 18)
+	row.sell:SetPoint("LEFT", 22, 0)
+	row.sell:SetScript("OnClick", function(self)
+		local d = self:GetParent().data
+		if d and d.kind == "own" then ns.SetSell(d.own.crate.id, self:GetChecked() and true or false) end
+		ns.UpdateUI(true)
+	end)
+	Tip(row.sell, "Put this crate on Item Sniper's sell list: the same as ticking it in the Bags tab of its selling window, and unticking here takes it off again. Item Sniper posts it at its own price. All of this kind in your bags are sold (not your bank).")
+	row.sell:Hide()
 	row:SetScript("OnEnter", RowTooltip)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	rows[i] = row
@@ -1012,8 +1026,9 @@ local function DrawRow(row, d)
 	row.buy:Hide()
 	row.buy:SetText(ROW_BUTTON[d.kind] or "Buy")
 	row.tick:SetShown(d.kind == "own")
+	row.sell:SetShown(d.kind == "own" and ns.CanSell())
 	c.name:ClearAllPoints()
-	c.name:SetPoint("LEFT", d.kind == "own" and 20 or 2, 0) -- room for the tick box
+	c.name:SetPoint("LEFT", d.kind == "own" and 44 or 2, 0) -- room for the tick boxes
 	if d.kind == "combo" then
 		local r = d.combo
 		local nameColor = r.levelBlocked and "|cff888888" or (r.cheapest and "|cff00ff00" or "|cffffffff")
@@ -1077,11 +1092,13 @@ local function DrawRow(row, d)
 		if b.can > 0 then row.bg:SetColorTexture(0, 0.6, 0, 0.12) end
 	elseif d.kind == "own" then
 		DrawOwn(c, d.own)
-		c.name:SetWidth(COLS[1].w - 18)
+		c.name:SetWidth(COLS[1].w - 42)
 		local canFill = not d.own.levelBlocked and d.own.units[1].fill ~= nil
 		row.buy:SetShown(true)
 		row.buy:SetEnabled(canFill)
 		row.tick:SetEnabled(canFill)
+		row.sell:SetEnabled(d.own.count > d.own.bank)
+		row.sell:SetChecked(ns.OnSellList(d.own.crate.id))
 		row.tick:SetChecked(canFill and S.ticked[d.own.crate.id] or false)
 		if d.own.fillN > 0 then row.bg:SetColorTexture(0, 0.6, 0, 0.12) end
 	elseif d.kind == "craft" then
