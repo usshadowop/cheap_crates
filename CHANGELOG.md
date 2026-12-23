@@ -3,9 +3,18 @@
 Newest first. Each version has a `Build:` link to the zip of that exact commit, so you can go back to any of them.
 Install: copy the unzipped `CheapCrates` folder into `G:\My Drive\Wow Add Ons` (replace the old one), then /reload.
 
-## 0.10.0 — My crates: fill or sell, Fill all, a Crafting tab, a colour key
+## 0.10.1 — My crates says when its prices are old
 
 Build: newest on main, https://github.com/usshadowop/cheap_crates/archive/refs/heads/main.zip
+
+- **Old prices:** when the last scan is over an hour old, My crates says so in orange above the list.
+- **Column help:** hover a My crates column header for what it counts. "Fill/Favor" is now **Act/Favor**, as on the Crates
+  tab: it includes the sale you give up, not only the fill.
+- Not tested in game. Saved settings unchanged.
+
+## 0.10.0 — My crates: fill or sell, Fill all, a Crafting tab, a colour key
+
+Build: https://github.com/usshadowop/cheap_crates/archive/edfda9a20e7bbb11a5a59f3860a62cb0109cb46d.zip
 
 Everything here is new; nothing that was there works differently.
 

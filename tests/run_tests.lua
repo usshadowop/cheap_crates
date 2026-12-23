@@ -1498,6 +1498,14 @@ W.bagCount = { [FABRICS] = 2 }
 o = own(FABRICS, { all = true })
 check(o.units[1].fill.value == 2000 and o.units[2].fill.value == 3000 and select(2, own(FABRICS, { all = true })).buy == 5000, "two crates: the second bundle costs more")
 
+local scanned = CheapCratesDB.lastScan
+CheapCratesDB.view = "own"; ns.UpdateUI(true)
+check(ns.rows[2].data.kind == "own", "fresh prices: no warning")
+CheapCratesDB.lastScan = scanned - 6 * 86400; ns.UpdateUI(true)
+check(ns.rows[2].data.kind == "text" and ns.rows[2].data.text:find("6d old") and ns.rows[3].data.kind == "own", "prices 6 days old: says so above the list")
+CheapCratesDB.lastScan = scanned
+for _, f in ipairs(W.frames) do if f._parent == CheapCratesFrame and f.key == "per" then f:GetScript("OnEnter")(f) end end
+
 print("== Fill all my crates")
 Listings(); Rescan("full")
 W.bagCount = { [HERBS] = 1, [TEXTILES] = 1, [EHERBS] = 1, [SILVERLEAF] = 5 }

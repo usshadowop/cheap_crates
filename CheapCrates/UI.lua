@@ -34,7 +34,7 @@ local HEADERS = {
 	crates = { name = "Crate", fill = "Fill with (any one)", crate = "Crate", fillc = "Fill", total = "Total", favor = "Favor", per = "Per Favor", actual = "Actual", actualper = "Act/Favor" },
 	shop = { name = "Item", fill = "Buy", crate = "Owned", fillc = "", total = "Planned", favor = "Status", per = "Paid" },
 	bags = { name = "Crate", fill = "Fill materials (bags + bank)", crate = "Crates", fillc = "Bundles", total = "Can fill", favor = "Favor", per = "Missing" },
-	own = { name = "Crate you own", fill = "Cheapest fill", crate = "Sells for", fillc = "Fill cost", total = "Other way", favor = "Favor", per = "Fill/Favor", actual = "Better by", actualper = "Do" },
+	own = { name = "Crate you own", fill = "Cheapest fill", crate = "Sells for", fillc = "Fill cost", total = "Other way", favor = "Favor", per = "Act/Favor", actual = "Better by", actualper = "Do" },
 	craft = { name = "Craft", fill = "From", crate = "To make", fillc = "Bags allow", total = "", favor = "", per = "Skill" },
 }
 -- the line at the bottom of the window: what the colours on each tab mean
@@ -405,9 +405,21 @@ local ACTUAL_TIPS = {
 	actual = "Actual cost: Total counts what you own as free. This prices what you own at its lowest auction house price instead, because using it means not selling it.\n\nOrange: using your own items gives up sales. If you would rather have that gold than the Favor, sell them instead of using them. Hover a row for the breakdown. Click to sort.",
 	actualper = "Actual cost per Favor: the Actual column divided by the Favor the crate pays. Per Favor counts what you own as free; this counts it at its lowest auction house price, so it is the fair way to compare crates that pay different Favor.\n\nOrange: using your own items gives up sales. Click to sort.",
 }
-for key, text in pairs(ACTUAL_TIPS) do
+-- the My crates headers do too
+local OWN_TIPS = {
+	crate = "What one of these crates brings: its lowest listing less the 5% auction house cut. \"none\": nobody had one listed when it was last read.",
+	fillc = "The cheapest bundle that fills it. Materials you own count at what they would sell for (orange).",
+	total = "What the same Favor costs from the cheapest other crate, bought with its fill. Hover a row to see which crate.",
+	per = "Actual cost per Favor if you fill it: (Sells for + Fill cost) / Favor. The sale counts, because a filled crate cannot be sold.",
+	actual = "How much cheaper the choice under Do is: Sells for + Fill cost, against Other way.",
+	actualper = "Fill: filling is the cheaper way to the Favor. Sell: selling it and buying the Other way is.",
+}
+for _, col in ipairs(COLS) do
+	local key = col.key
 	headers[key]:SetScript("OnEnter", function(self)
-		if ns.db.view ~= "crates" then return end
+		local tips = ns.db.view == "crates" and ACTUAL_TIPS or ns.db.view == "own" and OWN_TIPS
+		local text = tips and tips[key]
+		if not text then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(text, 1, 1, 1, 1, true)
 		GameTooltip:Show()
@@ -858,6 +870,8 @@ local function FillCell(r)
 end
 ns.FillCell = FillCell
 
+local OLD_PRICES = 3600 -- seconds after which My crates says its prices are old
+
 local function BuildData()
 	local data = {}
 	if ns.db.view == "crates" then
@@ -893,6 +907,9 @@ local function BuildData()
 		if sum.unknown > 0 then text = text .. (", |cff888888%d not priced (scan first)|r"):format(sum.unknown) end
 		if all.fillN > 0 then text = text .. ("   |cffaaaaaaFill all: %d crate%s, %d Favor, about %s to buy|r"):format(all.fillN, all.fillN == 1 and "" or "s", all.favor, ns.Coins(all.buy)) end
 		data[1] = { kind = "text", text = text }
+		if ns.db.lastScan and time() - ns.db.lastScan > OLD_PRICES then
+			data[2] = { kind = "text", text = ("|cffff8800These prices are %s old, so Fill or Sell may be wrong: press Scan%s.|r"):format(Age(ns.db.lastScan), S.ahOpen and "" or " at the auction house") }
+		end
 		for _, r in ipairs(rows) do data[#data + 1] = { kind = "own", own = r } end
 	elseif ns.db.view == "craft" then
 		for _, j in ipairs(ns.CraftJobs()) do data[#data + 1] = { kind = "craft", job = j } end
