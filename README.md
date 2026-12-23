@@ -225,7 +225,9 @@ over those curves then finds how many of each crate reach the goal for the least
 - Favor past the goal is worth nothing. For a 7-Favor goal, one 10-Favor crate beats two
   5-Favor crates when it is cheaper, even though it "wastes" 3 Favor.
 - Large goals spread across crate types on their own, as the cheapest listings run out.
-- With **Use bags + bank**, what you own is used first and only the missing units are bought.
+- With **Use bags + bank**, what you own counts at its lowest auction house price, as in
+  **Act/Favor**: your own materials are used where that is still the cheapest way, and are
+  then not bought. The line by Plan shows the gold to spend and the worth of your own items.
 - If the goal cannot be reached from what is listed, the plan buys the most Favor available
   and says so.
 

@@ -326,7 +326,7 @@ local function Check(name, label, x, tip, onClick)
 end
 
 local bagsCheck = Check("CheapCratesBagsCheck", "Use bags + bank", 352,
-	"Count crates and fill materials you already own, in your bags and your bank. What you own is used first and costs nothing, so a bundle you already hold makes that crate only cost the crate, and the planner buys only what you are missing (the shopping list says what to take out of the bank). /crates bank off counts your bags only.",
+	"Count crates and fill materials you already own, in your bags and your bank. What you own is used first and costs nothing, so a bundle you already hold makes that crate only cost the crate, and a plan buys only what you are missing. Plan itself counts what you own at its lowest auction house price when it picks crates (the shopping list says what to take out of the bank). /crates bank off counts your bags only.",
 	function(on) ns.db.useBags = on; ns.UpdateUI(true) end)
 local bestCheck = Check("CheapCratesBestCheck", "Best fill only", 472,
 	"Show only the cheapest bundle for each crate instead of every crate + bundle combination.",
@@ -748,7 +748,7 @@ goalEdit:SetNumeric(true)
 goalEdit:SetMaxLetters(6)
 goalEdit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); ns.PlanGoal(tonumber(self:GetText())) end)
 goalEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-Tip(goalEdit, "How much Merchant's Favor you need. Plan finds the cheapest mix of crates and bundles that adds up to at least this much, using what is in your bags and bank first when \"Use bags + bank\" is ticked, and turns it into a shopping list.")
+Tip(goalEdit, "How much Merchant's Favor you need. Plan finds the cheapest mix of crates and bundles that adds up to at least this much, and turns it into a shopping list. With \"Use bags + bank\" ticked, your own crates and materials count at their lowest auction house price (the Act/Favor column), so they are used only where that is the cheapest way.")
 
 local planBtn = CreateFrame("Button", "CheapCratesPlanButton", frame, "UIPanelButtonTemplate")
 planBtn:SetSize(56, 22)
@@ -1224,8 +1224,8 @@ local function Draw()
 		if p.short then
 			planText:SetText(("|cffff4444Only %d Favor can be bought right now|r (%d crates, %s)."):format(p.favor, #p.units, ns.Coins(p.cost)))
 		else
-			planText:SetText(("%d Favor from %d crate%s for %s  (%s per Favor)"):format(p.favor, #p.units, #p.units == 1 and "" or "s",
-				ns.Coins(p.cost), ns.Coins(p.cost / math.max(1, p.favor))))
+			planText:SetText(("%d Favor from %d crate%s for %s%s  (%s per Favor)"):format(p.favor, #p.units, #p.units == 1 and "" or "s",
+				ns.Coins(p.cost), p.kept > 0 and (" + |cffffa500%s of your own items|r"):format(ns.Coins(p.kept)) or "", ns.Coins((p.cost + p.kept) / math.max(1, p.favor))))
 		end
 	elseif q and q.plan then
 		planText:SetText(("Shopping list: %s"):format(q.title or ""))

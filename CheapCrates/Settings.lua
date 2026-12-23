@@ -24,7 +24,7 @@ local OPTIONS = {
 
 	{ header = "Prices and plans" },
 	{ key = "useBags", label = "Use bags + bank",
-		help = "Count crates and fill materials you already own. What you own is used first and costs nothing, so the planner buys only what is missing. Same as the tick box on the main window.",
+		help = "Count crates and fill materials you already own. On the Crates tab what you own costs nothing in Total and Per Favor. Plan counts it at its lowest auction house price (Act/Favor) when it picks crates, and buys only what is missing. Same as the tick box on the main window.",
 		get = function() return db().useBags end, set = function(v) db().useBags = v; Changed() end, default = true },
 	{ key = "useBank", label = "Count the bank too",
 		help = "Include what is in your bank in what you own. Untick to count your bags only (the tick box above then reads \"Use bag items\"). Also /crates bank on|off.",

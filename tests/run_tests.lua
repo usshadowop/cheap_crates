@@ -266,8 +266,16 @@ local noLinenBuys = true
 for _, buy in ipairs(plan.buys) do if buy.itemID == LINEN then noLinenBuys = false end end
 check(noLinenBuys, "...and buys no Linen")
 local goalPlan = ns.PlanFavor(5, true)
-check(goalPlan.groups[1] and goalPlan.groups[1].crate.id == TEXTILES and goalPlan.groups[1].fill.item == LINEN and goalPlan.cost == 1000,
-	"the planner picks the owned 40-Linen bundle for 5 Favor: just the 1s crate")
+check(goalPlan.groups[1] and goalPlan.groups[1].crate.id == TEXTILES and goalPlan.groups[1].fill.item == LLEATHER and goalPlan.cost == 3000 and goalPlan.kept == 0,
+	"the planner counts owned Linen at what it sells for (2800): buying 20 Light Leather (2000) is cheaper, so it does that")
+local linenRows = ns.db.book[LINEN].rows
+ns.db.book[LINEN].rows = { { unit = 30, qty = 500 } }
+goalPlan = ns.PlanFavor(5, true)
+check(goalPlan.groups[1].fill.item == LINEN and goalPlan.cost == 1000 and goalPlan.kept == 1200, "Linen at 30c: your own (1200) wins, and only the 1s crate is bought")
+ns.db.book[LINEN].rows = {}
+goalPlan = ns.PlanFavor(5, true)
+check(goalPlan.cost == 1000 and goalPlan.kept == 0, "no Linen listed: no price to count, so yours is used")
+ns.db.book[LINEN].rows = linenRows
 W.bagCount = {}
 CheapCratesDB.useBags = false
 
@@ -341,8 +349,9 @@ do
 	check(linenBuy == 20, "60 Linen owned, 40 for Textiles and 40 for the bolts: buys 20, not 0")
 	W.bagCount = {}
 
-	-- the planner uses it: a crate and Linen you own make 10 Favor free
+	-- the planner uses it where it is the cheapest way (no hides or Textiles crates listed)
 	W.bagCount = { [FABRICS] = 1, [LINEN] = 161 }
+	ns.db.book[HIDE].rows, ns.db.book[TEXTILES].rows = {}, {}
 	local goal = ns.PlanFavor(10, true)
 	check(goal.cost == 0 and goal.groups[1] and goal.groups[1].crate.id == FABRICS and goal.groups[1].fill.recipe and #goal.buys == 0,
 		"Plan: an owned Fabrics crate is filled with bolts crafted from owned Linen, nothing bought")

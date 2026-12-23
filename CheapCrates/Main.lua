@@ -172,6 +172,9 @@ function ns.PlanGoal(n, exact)
 	else
 		ns.Print("Cheapest way to %d Favor: %d crate%s worth %d Favor for %s (%s per Favor):", n, #plan.units,
 			#plan.units == 1 and "" or "s", plan.favor, ns.CoinsFull(plan.cost), ns.CoinsFull(plan.cost / math.max(1, plan.favor)))
+		if plan.kept > 0 then
+			ns.Print("  It also uses items you own worth %s: %s per Favor with those counted.", ns.CoinsFull(plan.kept), ns.CoinsFull((plan.cost + plan.kept) / math.max(1, plan.favor)))
+		end
 	end
 	for _, g in ipairs(plan.groups) do
 		ns.Print("  %dx %s with %d %s each%s: %s", g.count, g.crate.short, g.fill.qty, ns.ItemName(g.fill.item), g.fill.recipe and (" " .. ns.CRAFT_TAG) or "", ns.CoinsFull(g.cost))

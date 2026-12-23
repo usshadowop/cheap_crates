@@ -17,7 +17,8 @@
 	The Favor goal planner (ns.PlanFavor) finds the cheapest mix of crates and bundles worth at
 	least the goal: a cost curve per crate (n crates filled with the n cheapest bundles across
 	its options), then a knapsack over the crates. Buying deeper into a price ladder makes that
-	crate dearer, so big goals spread across crate types on their own.
+	crate dearer, so big goals spread across crate types on their own. It compares actual costs:
+	what you own counts at its lowest auction house price, not free.
 ]]
 
 local ADDON_NAME, ns = ...
@@ -431,7 +432,8 @@ end
 function Ladder:Cost(a, b)
 	if b <= a then return 0 end
 	if b > self.supply then return nil end
-	local cost = 0
+	-- your own units: free, or (in the planner) the sale you give up
+	local cost = self.ownPrice and math.max(0, math.min(b, self.have) - a) * self.ownPrice or 0
 	for i, r in ipairs(self.rows) do
 		local s = self.starts[i]
 		if s >= b then break end
@@ -667,7 +669,8 @@ local function Candidates()
 end
 
 -- useBags: false = own nothing, true = what the settings count, "all" = bags and bank always
-local function NewLadderSet(useBags)
+-- actual: your own units cost their lowest auction house price, as in the Actual column, instead of nothing
+local function NewLadderSet(useBags, actual)
 	local set, have, bags = {}, {}, {}
 	local function L(id)
 		local l = set[id]
@@ -680,6 +683,7 @@ local function NewLadderSet(useBags)
 			end
 			bags[id] = useBags and ns.BagCount(id) or 0
 			l = ns.NewLadder(id, have[id])
+			if actual then l.ownPrice = l:Floor() end -- none listed: no price, so free
 			set[id] = l
 		end
 		return l
@@ -738,6 +742,9 @@ local function FinishPlan(units, useBags, target, short)
 			e.makes = e.makes + crafts * u.fill.recipe.yield
 		end
 	end
+	-- what the plan uses of yours, at its lowest auction house price
+	plan.kept = 0
+	for _, l in pairs(set) do plan.kept = plan.kept + math.min(l.pos, l.have) * (l:Floor() or 0) end
 	-- purchases: crates first (they are the scarce part), then fill materials
 	plan.buys = {}
 	plan.fromBank = {}
@@ -781,7 +788,7 @@ end
 -- Greedy fallback (only for goals too large for the exact planner below): adds the combo with
 -- the lowest cost per useful Favor at the ladders' current depth, then drops surplus crates.
 local function GreedyPlan(target, useBags)
-	local L = NewLadderSet(useBags)
+	local L = NewLadderSet(useBags, true)
 	local cands = Candidates()
 	local units, favor, remaining = {}, 0, target
 	local guard = 0
@@ -850,7 +857,8 @@ local function gcd(a, b)
 	return a
 end
 
--- The cheapest set of crates worth at least `target` Favor. Exact under the ladder model:
+-- The cheapest set of crates worth at least `target` Favor. What you own counts at its lowest auction house price
+-- (the Act/Favor column), so your own materials are used only where that is still the cheapest way. Exact under the ladder model:
 --  1. For each crate, the cost of n of them: the crate's first n rungs plus the n cheapest
 --     bundles across its fill options (cheapest next bundle each time; every option's ladder
 --     only gets dearer, so this is the cheapest way to fill n crates of that kind).
@@ -883,7 +891,7 @@ function ns.PlanFavor(target, useBags)
 	--    then replayed on shared ladders, so its real cost counts every material once)
 	local work = 0
 	for _, g in ipairs(groups) do
-		local L = NewLadderSet(useBags)
+		local L = NewLadderSet(useBags, true)
 		g.f = g.favor / step
 		g.cost, g.choice = { [0] = 0 }, {}
 		local cl = L(g.crate.id)

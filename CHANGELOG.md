@@ -3,9 +3,21 @@
 Newest first. Each version has a `Build:` link to the zip of that exact commit, so you can go back to any of them.
 Install: copy the unzipped `CheapCrates` folder into `G:\My Drive\Wow Add Ons` (replace the old one), then /reload.
 
-## 0.12.0 — Tick crates to sell in Item Sniper
+## 0.13.0 — Plan goes by Act/Favor
 
 Build: newest on main, https://github.com/usshadowop/cheap_crates/archive/refs/heads/main.zip
+
+Changed (you approved this on 23 Dec):
+- **Plan** (Favor needed, `/crates goal`) counts crates and materials you own at their lowest auction house price when it
+  picks crates, the same as the Act/Favor column. Before, they were free, so a plan used them up even when selling them and
+  buying another crate was cheaper. They are still used where that is the cheapest way, and are still not bought twice.
+- The line by Plan shows the gold to spend, then your own items in orange, and the cost per Favor with both.
+- Per Favor and Total on the Crates tab, and Buy on a row, work as before.
+- Not tested in game. Saved settings unchanged.
+
+## 0.12.0 — Tick crates to sell in Item Sniper
+
+Build: https://github.com/usshadowop/cheap_crates/archive/0ab07b05304514c67efe01a362d5d2a9119b568a.zip
 
 - **Sell tick on My crates**, next to the Fill tick: puts that crate on Item Sniper's sell list at once (the same tick as
   in the Bags tab of its selling window); untick to take it off. Item Sniper prices and posts it by its own rules. It
