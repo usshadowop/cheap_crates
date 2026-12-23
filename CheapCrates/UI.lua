@@ -363,12 +363,14 @@ local tabBtn = CreateFrame("Button", "CheapCratesTabButton", frame, "UIPanelButt
 tabBtn:SetSize(120, 20)
 tabBtn:SetPoint("LEFT", craftTab, "RIGHT", 10, 0)
 tabBtn:SetScript("OnClick", function()
-	if ns.db.view == "own" then ns.FillOwned(IsShiftKeyDown() and "worth" or "all")
+	if ns.db.view == "own" then
+		local ticked, n = ns.TickedCrates()
+		ns.FillOwned(IsShiftKeyDown() and "worth" or n > 0 and ticked or "all")
 	elseif ns.db.view == "craft" then ns.ClearCraftJobs() end
 end)
 Tip(tabBtn, function()
 	if ns.db.view == "craft" then return "Empty this list. Nothing in your bags is touched." end
-	return "Click: a shopping list with the cheapest bundle for every crate you own (bags and bank), using materials you already have first. Then press BUY once per item.\n\nShift-click: only the crates marked Fill, where filling beats selling."
+	return "Click: a shopping list with the cheapest bundle for every crate you ticked, or for every crate you own (bags and bank) when none is ticked, using materials you already have first. Then press BUY once per item.\n\nShift-click: only the crates marked Fill, where filling beats selling."
 end)
 
 local favorText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -666,9 +668,20 @@ local function GetRow(i)
 		local d = self:GetParent().data
 		if d and d.kind == "combo" then ns.BuyCombo(d.combo)
 		elseif d and d.kind == "bag" then ns.BuyMissing(d.bag)
-		elseif d and d.kind == "own" then ns.FillOwned(d.own.crate.id)
+		elseif d and d.kind == "own" then ns.FillOwned({ [d.own.crate.id] = true })
 		elseif d and d.kind == "craft" then ns.CraftPress(d.job.item) end
 	end)
+	-- My crates: tick the crates to fill, then press the Fill button by the tabs
+	row.tick = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+	row.tick:SetSize(18, 18)
+	row.tick:SetPoint("LEFT", 0, 0)
+	row.tick:SetScript("OnClick", function(self)
+		local d = self:GetParent().data
+		if d and d.kind == "own" then S.ticked[d.own.crate.id] = self:GetChecked() and true or nil end
+		ns.UpdateUI(true)
+	end)
+	Tip(row.tick, "Tick the crates you want to fill, then press Fill ticked. All of this kind that you own are filled.")
+	row.tick:Hide()
 	row:SetScript("OnEnter", RowTooltip)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	rows[i] = row
@@ -902,10 +915,11 @@ local function BuildData()
 			data[1] = { kind = "text", text = "|cff888888No Waylaid Crates in your bags or bank.|r" }
 			return data
 		end
-		local _, all = ns.OwnedCrates({ all = true })
+		local ticked, tickedN = ns.TickedCrates()
+		local _, all = ns.OwnedCrates({ all = true, only = tickedN > 0 and ticked or nil })
 		local text = ("|cffffd100You own %d crate%s:|r |cff00ff00fill %d|r, |cffffff00sell %d|r"):format(sum.count, sum.count == 1 and "" or "s", sum.fillN, sum.sellN)
 		if sum.unknown > 0 then text = text .. (", |cff888888%d not priced (scan first)|r"):format(sum.unknown) end
-		if all.fillN > 0 then text = text .. ("   |cffaaaaaaFill all: %d crate%s, %d Favor, about %s to buy|r"):format(all.fillN, all.fillN == 1 and "" or "s", all.favor, ns.Coins(all.buy)) end
+		if all.fillN > 0 then text = text .. ("   |cffaaaaaa%s: %d crate%s, %d Favor, about %s to buy|r"):format(tickedN > 0 and "Ticked" or "Fill all", all.fillN, all.fillN == 1 and "" or "s", all.favor, ns.Coins(all.buy)) end
 		data[1] = { kind = "text", text = text }
 		if ns.db.lastScan and time() - ns.db.lastScan > OLD_PRICES then
 			data[2] = { kind = "text", text = ("|cffff8800These prices are %s old, so Fill or Sell may be wrong: press Scan%s.|r"):format(Age(ns.db.lastScan), S.ahOpen and "" or " at the auction house") }
@@ -997,6 +1011,9 @@ local function DrawRow(row, d)
 	row.bg:SetColorTexture(0, 0, 0, 0)
 	row.buy:Hide()
 	row.buy:SetText(ROW_BUTTON[d.kind] or "Buy")
+	row.tick:SetShown(d.kind == "own")
+	c.name:ClearAllPoints()
+	c.name:SetPoint("LEFT", d.kind == "own" and 20 or 2, 0) -- room for the tick box
 	if d.kind == "combo" then
 		local r = d.combo
 		local nameColor = r.levelBlocked and "|cff888888" or (r.cheapest and "|cff00ff00" or "|cffffffff")
@@ -1060,8 +1077,12 @@ local function DrawRow(row, d)
 		if b.can > 0 then row.bg:SetColorTexture(0, 0.6, 0, 0.12) end
 	elseif d.kind == "own" then
 		DrawOwn(c, d.own)
+		c.name:SetWidth(COLS[1].w - 18)
+		local canFill = not d.own.levelBlocked and d.own.units[1].fill ~= nil
 		row.buy:SetShown(true)
-		row.buy:SetEnabled(not d.own.levelBlocked and d.own.units[1].fill ~= nil)
+		row.buy:SetEnabled(canFill)
+		row.tick:SetEnabled(canFill)
+		row.tick:SetChecked(canFill and S.ticked[d.own.crate.id] or false)
 		if d.own.fillN > 0 then row.bg:SetColorTexture(0, 0.6, 0, 0.12) end
 	elseif d.kind == "craft" then
 		DrawCraft(c, d.job)
@@ -1109,7 +1130,8 @@ local function Draw()
 	ownTab:SetText(owned > 0 and ("My crates (%d)"):format(owned) or "My crates")
 	craftTab:SetText(jobs > 0 and ("Crafting (%d)"):format(jobs) or "Crafting")
 	tabBtn:SetShown(view == "own" or view == "craft")
-	tabBtn:SetText(view == "craft" and "Clear list" or "Fill all my crates")
+	local _, ticked = ns.TickedCrates()
+	tabBtn:SetText(view == "craft" and "Clear list" or ticked > 0 and ("Fill ticked (%d)"):format(ticked) or "Fill all my crates")
 	tabBtn:SetEnabled(view == "own" and owned > 0 or view == "craft" and jobs > 0)
 	legend:SetText(LEGEND[view] or "")
 	local _, bagSum = ns.BagFill()

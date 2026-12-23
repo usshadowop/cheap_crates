@@ -60,7 +60,7 @@ local function Unscanned(crate)
 	return false
 end
 
--- opts.all: every crate is filled, whatever the verdict (Fill all); opts.only: just this crate ID.
+-- opts.all: every crate is filled, whatever the verdict (Fill all); opts.only: just these crates, { [crate ID] = true }.
 -- Returns rows, sum.
 -- row: { crate, count, bank, favor, levelBlocked, units = { unit, ... }, fillN, sellN }
 -- unit: { fill, sale, other = { crate, fill, per }, otherCost, gain, breakEven, verdict }
@@ -108,7 +108,7 @@ function ns.OwnedCrates(opts)
 	for _, c in ipairs(ns.CRATES) do
 		local bags, bank = ns.ItemCounts(c.id)
 		local count = bags + bank
-		if count > 0 and (not opts.only or opts.only == c.id) then
+		if count > 0 and (not opts.only or opts.only[c.id]) then
 			local row = { crate = c, count = count, bank = bank, favor = ns.FavorFor(c), levelBlocked = ns.LevelBlocked(c), units = {}, fillN = 0, sellN = 0 }
 			local lowest = L(c.id):Floor()
 			local sale = lowest and lowest * (1 - ns.AH_CUT)
@@ -158,10 +158,20 @@ function ns.OwnedCrates(opts)
 	return rows, sum
 end
 
--- the crates to fill, for the shopping list: which = "all" | "worth" (only the ones marked Fill) | a crate ID.
+-- the crates ticked on the My crates tab that you still own: { [crate ID] = true } and how many crates that is
+function ns.TickedCrates()
+	local set, count = {}, 0
+	for id in pairs(ns.S.ticked) do
+		local bags, bank = ns.ItemCounts(id)
+		if bags + bank > 0 and not ns.LevelBlocked(ns.CRATE_BY_ID[id]) then set[id] = true; count = count + bags + bank end
+	end
+	return set, count
+end
+
+-- the crates to fill, for the shopping list: which = "all" | "worth" (only the ones marked Fill) | { [crate ID] = true }.
 -- Returns units { {crate, fill}, ... } and how many crates were left out (no price, or above your level).
 function ns.OwnedFillUnits(which)
-	local rows, sum = ns.OwnedCrates({ all = which ~= "worth", only = type(which) == "number" and which or nil })
+	local rows, sum = ns.OwnedCrates({ all = which ~= "worth", only = type(which) == "table" and which or nil })
 	local units = {}
 	for _, row in ipairs(rows) do
 		for _, u in ipairs(row.units) do

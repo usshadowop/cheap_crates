@@ -1537,6 +1537,24 @@ RunUntil(function() return ns.S.queue ~= nil end, 20)
 q = ns.S.queue
 check(q and #q.steps == 1 and q.steps[1].itemID == SILVERLEAF, "Fill on a row: that crate only")
 ns.CancelQueue()
+-- tick boxes: two of the three kinds, in one list
+W.bagCount = { [HERBS] = 1, [TEXTILES] = 1, [FABRICS] = 2, [EHERBS] = 1 }
+CheapCratesDB.view = "own"; ns.UpdateUI(true)
+local function tickOf(id) for i = 1, 14 do local d = ns.rows[i].data; if d and d.kind == "own" and d.own.crate.id == id then return ns.rows[i].tick, ns.rows[i] end end end
+local function tickIt(id, on) local t = tickOf(id); t:SetChecked(on); click(t) end
+check(tickOf(HERBS):IsShown() and not tickOf(EHERBS):IsEnabled() and CheapCratesTabButton:GetText() == "Fill all my crates", "a box per crate; none for one above your level; nothing ticked: Fill all")
+tickIt(HERBS, true); tickIt(FABRICS, true); tickIt(TEXTILES, true); tickIt(TEXTILES, false)
+check(CheapCratesTabButton:GetText() == "Fill ticked (3)" and ns.rows[1].data.text:find("Ticked: 3 crates, 25 Favor"), "Herbs and 2 Fabrics ticked: the button and the line above count 3")
+click(CheapCratesTabButton)
+RunUntil(function() return ns.S.queue ~= nil end, 20)
+q = ns.S.queue
+want = {}
+for _, st in ipairs(q and q.steps or {}) do want[st.itemID] = st.qty end
+check(q and #q.steps == 2 and want[BRIAR] == 10 and want[HIDE] == 4, "one list with the fills for the ticked crates only")
+check(next(ns.S.ticked) == nil, "ticks cleared once the list is made")
+ns.CancelQueue()
+CheapCratesDB.view = "bags"; ns.UpdateUI(true)
+check(not ns.rows[2].tick:IsShown(), "no boxes on the other tabs")
 W.bagCount = {}; W.chat = {}
 W.slash("fill")
 check(lastChat("no Waylaid Crates") and ns.S.queue == nil, "/crates fill with no crates says so")

@@ -69,6 +69,7 @@ ns.S = {
 	pendingCommodity = nil,
 	pendingItem = nil,
 	boughtAuctions = {},
+	ticked = {},         -- My crates tab: crate ID -> true while its box is ticked
 	lastSend = 0,
 }
 ns.R = {} -- per-item runtime: { key, keyConfirmed, isCommodity, freshAt, awaiting }

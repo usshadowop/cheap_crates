@@ -101,7 +101,7 @@ function ns.BuyMissing(row)
 end
 
 -- My crates tab: a shopping list that fills the crates you own. which = "all" | "worth" (only the ones where
--- filling beats selling) | a crate ID. The bundles are chosen again after the exact prices are read.
+-- filling beats selling) | { [crate ID] = true }. The bundles are chosen again after the exact prices are read.
 function ns.FillOwned(which, exact)
 	if QueueBusy() then return end
 	if WaitForScan(function() ns.FillOwned(which, exact) end) then return end
@@ -126,9 +126,10 @@ function ns.FillOwned(which, exact)
 	end
 	if S.queue and not S.queue.finished then ns.Print("Replaced the previous shopping list.") end
 	if left > 0 then ns.Print("|cffffff00%d of your crates left out:|r no bundle priced, or above your level.", left) end
-	local title = type(which) == "number" and ("Fill %d x %s"):format(#units, units[1].crate.short)
+	local oneKind = type(which) == "table" and next(which, next(which)) == nil
+	local title = oneKind and ("Fill %d x %s"):format(#units, units[1].crate.short)
 		or ("Fill %d of my crates (%d Favor)"):format(#units, plan.favor)
-	ns.StartQueue(plan, title)
+	if ns.StartQueue(plan, title) then S.ticked = {} end
 	PrintFromBank(plan)
 	ns.PrintCrafts(plan)
 	ns.offset = 0

@@ -3,9 +3,19 @@
 Newest first. Each version has a `Build:` link to the zip of that exact commit, so you can go back to any of them.
 Install: copy the unzipped `CheapCrates` folder into `G:\My Drive\Wow Add Ons` (replace the old one), then /reload.
 
-## 0.10.1 — My crates says when its prices are old
+## 0.11.0 — Tick the crates to fill
 
 Build: newest on main, https://github.com/usshadowop/cheap_crates/archive/refs/heads/main.zip
+
+- **Tick boxes on My crates:** tick the crates you want, then press **Fill ticked (n)** by the tabs: the cheapest bundles for
+  all of them go on one shopping list. The line above the list shows what the ticked crates cost to fill. A tick covers
+  every crate of that kind you own. With nothing ticked the button is **Fill all my crates**, as before; shift-click
+  still takes the ones marked Fill. The ticks are cleared once the list is made.
+- Not tested in game. Saved settings unchanged.
+
+## 0.10.1 — My crates says when its prices are old
+
+Build: https://github.com/usshadowop/cheap_crates/archive/2196c4c8e24186846c71a211bbe25bb40aac4d9f.zip
 
 - **Old prices:** when the last scan is over an hour old, My crates says so in orange above the list.
 - **Column help:** hover a My crates column header for what it counts. "Fill/Favor" is now **Act/Favor**, as on the Crates
